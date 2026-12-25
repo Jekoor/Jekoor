@@ -1,5 +1,6 @@
-# jeqor
-LLM kecil bahasa Indonesia — library-first, compute gratis (Kaggle).
+# Jekoor
+AI/ML bahasa Indonesia — corpus, model, tools.
 
-Fase saat ini: **jeqor-corpus** — pengumpulan & persiapan corpus bahasa Indonesia.
-Pipeline (pretraining → SFT) menyusul setelah corpus siap.
+## Status
+- 🔄 **Jekoor-corpus** — pengumpulan & persiapan corpus (fase aktif, target 10B token)
+- ⏸ Model (pretraining → SFT) menyusul setelah corpus siap
