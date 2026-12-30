@@ -75,17 +75,29 @@ def args_python() -> str:
     return sys.executable
 
 
-def _train_cmd(stage: str, args, cfg: dict, data_dir: str, out_dir: str, resume_train: bool) -> list[str]:
+def _train_payload(cfg: dict, stage: str, args) -> tuple[dict, dict]:
+    """Build the exact payload written to the temp training config.
+
+    `train()` expects top-level `model` and a separate `train` mapping. Keeping
+    the override in the original `cfg` is a silent no-op and caused KeyError.
+    """
     train_cfg = dict(cfg["train"])
     if stage == "smoke":
         model_cfg = train_cfg.pop("model")
     else:
         model_cfg = _load_yaml(os.path.join(ROOT, "configs", "model.yaml"))["model"]
-    train_cfg["model"] = model_cfg
     train_cfg["max_tokens"] = int(args.target_tokens or train_cfg.get("max_tokens") or 2_000_000_000)
     if args.max_steps and args.max_steps > 0:
         train_cfg["max_steps"] = int(args.max_steps)
-    cfg_path = _write_temp_config(cfg, stage)
+    payload = dict(cfg)
+    payload["model"] = model_cfg
+    payload["train"] = train_cfg
+    return payload, train_cfg
+
+
+def _train_cmd(stage: str, args, cfg: dict, data_dir: str, out_dir: str, resume_train: bool) -> list[str]:
+    payload, train_cfg = _train_payload(cfg, stage, args)
+    cfg_path = _write_temp_config(payload, stage)
     return [
         args_python(),
         "-c",
@@ -143,13 +155,13 @@ def _sft_cmd(stage: str, args, cfg: dict, sft_dir: str) -> list[str]:
     ]
 
 
-def _repo_exists(repo: str | None, token: str | None = None) -> bool:
+def _repo_exists(repo: str | None, token: str | None = None, repo_type: str = "dataset") -> bool:
     if not repo:
         return False
     try:
         from huggingface_hub import HfApi
 
-        return bool(HfApi(token=token).repo_exists(repo, repo_type="dataset"))
+        return bool(HfApi(token=token).repo_exists(repo, repo_type=repo_type))
     except Exception:
         return False
 
@@ -196,7 +208,7 @@ def build_plan(stage: str, args, root: str = ROOT) -> dict[str, Any]:
     train_out = train_cfg.get("output_dir") or os.path.join(base_dir, "ckpt")
     train_resume = bool(args.resume) and (
         os.path.isdir(os.path.join(train_out, "latest"))
-        or _repo_exists(ckpt_hf, os.environ.get("HF_TOKEN"))
+        or _repo_exists(ckpt_hf, os.environ.get("HF_TOKEN"), repo_type="model")
     )
     commands: list[list[str]] = []
 

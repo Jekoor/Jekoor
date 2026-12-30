@@ -162,13 +162,32 @@ def train(config, data_dir, output_dir, hf_repo=None, hf_ckpt_repo=None, max_tok
         mixed_precision="fp16" if cfg.get("fp16", True) and torch.cuda.is_available() else "no",
         gradient_accumulation_steps=grad_accum,
     )
-    shards = get_shards(data_dir)
-    if not shards:
-        raise RuntimeError(f"no shards in {data_dir}")
-    ds = ShardDataset(shards, seq_len)
+    # Determine the resume offset before preparing so model/optimizer/scheduler/
+    # dataloader can be prepared exactly once. Loading state before the scheduler
+    # exists (or preparing twice) breaks accelerator.load_state().
+    start_step, start_tokens = 0, 0
     latest = os.path.join(output_dir, "latest")
+    if resume:
+        if os.path.isdir(latest):
+            try:
+                st = json.load(open(os.path.join(latest, "progress.json")))
+                start_step = int(st["step"])
+                start_tokens = int(st["tokens_seen"])
+            except Exception as e:
+                raise RuntimeError(f"cannot read local checkpoint progress at {latest}: {e}") from e
+        elif hf_ckpt_repo:
+            _download_latest(output_dir, hf_ckpt_repo, hf_token)
+            if not os.path.isdir(latest):
+                raise RuntimeError(f"HF checkpoint repo {hf_ckpt_repo} has no latest/ checkpoint")
+            try:
+                st = json.load(open(os.path.join(latest, "progress.json")))
+                start_step = int(st["step"])
+                start_tokens = int(st["tokens_seen"])
+            except Exception as e:
+                raise RuntimeError(f"cannot read HF checkpoint progress at {latest}: {e}") from e
+        else:
+            raise RuntimeError("resume=True but no local or HF checkpoint is available")
 
-    # Build/prepare before loading state: Accelerate's load_state expects prepared objects.
     model = build_model(mc, _vocab)
     print("HF model params:", count_params(model), flush=True)
     optimizer = torch.optim.AdamW(
@@ -177,57 +196,23 @@ def train(config, data_dir, output_dir, hf_repo=None, hf_ckpt_repo=None, max_tok
         betas=tuple(cfg.get("betas", [0.9, 0.95])),
         weight_decay=float(cfg.get("weight_decay", 0.1)),
     )
-    dl = DataLoader(ds, batch_size=batch_size, sampler=RangeSampler(ds.total, 0), num_workers=0, drop_last=False)
-    model, optimizer, dl = accelerator.prepare(model, optimizer, dl)
-
-    start_step, start_tokens = 0, 0
-    if resume and os.path.isdir(latest):
-        try:
-            accelerator.load_state(latest)
-            _load_model_weights(model, latest)
-            st = json.load(open(os.path.join(latest, "progress.json")))
-            start_step = int(st["step"])
-            start_tokens = int(st["tokens_seen"])
-            _set_rng_state(torch.load(os.path.join(latest, "rng_state.pt"), map_location="cpu", weights_only=False))
-            accelerator.print("resumed local latest:", start_step, start_tokens, flush=True)
-        except Exception as e:
-            raise RuntimeError(f"local resume failed from {latest}: {e}") from e
-    elif resume and hf_ckpt_repo:
-        try:
-            _download_latest(output_dir, hf_ckpt_repo, hf_token)
-            accelerator.load_state(latest)
-            _load_model_weights(model, latest)
-            st = json.load(open(os.path.join(latest, "progress.json")))
-            start_step = int(st["step"])
-            start_tokens = int(st["tokens_seen"])
-            _set_rng_state(torch.load(os.path.join(latest, "rng_state.pt"), map_location="cpu", weights_only=False))
-            accelerator.print("resumed from HF:", start_step, start_tokens, flush=True)
-        except Exception as e:
-            raise RuntimeError(f"HF resume failed from {hf_ckpt_repo}: {e}") from e
-
-    if start_step:
-        # Rebuild a sampler starting at the global token offset. If the offset
-        # is beyond the data, fail loudly instead of looping forever on an
-        # exhausted dataloader.
-        start = start_step * batch_size * grad_accum
-        if start >= ds.total:
-            raise RuntimeError(
-                f"resume offset {start} >= dataset size {ds.total}; "
-                "cannot continue without more data or a larger max_steps budget"
-            )
-        dl = DataLoader(
-            ds,
-            batch_size=batch_size,
-            sampler=RangeSampler(ds.total, start),
-            num_workers=0,
-            drop_last=False,
+    shards = get_shards(data_dir)
+    if not shards:
+        raise RuntimeError(f"no shards in {data_dir}")
+    ds = ShardDataset(shards, seq_len)
+    start_offset = start_step * batch_size * grad_accum
+    if start_offset >= ds.total:
+        raise RuntimeError(
+            f"resume offset {start_offset} >= dataset size {ds.total}; "
+            "cannot continue without more data or a larger max_steps budget"
         )
-        dl = accelerator.prepare(dl)
+    dl = DataLoader(ds, batch_size=batch_size, sampler=RangeSampler(ds.total, start_offset), num_workers=0, drop_last=False)
 
     tokens_per_step = max(1, batch_size * grad_accum * seq_len * accelerator.num_processes)
     limit = int(max_tokens or cfg.get("max_tokens") or 0)
-    if cfg.get("max_steps"):
-        total_steps = start_step + int(cfg["max_steps"])
+    max_steps = int(cfg.get("max_steps") or 0)
+    if max_steps > 0:
+        total_steps = start_step + max_steps
     elif limit:
         total_steps = max(1, int(math.ceil(limit / tokens_per_step)))
     else:
@@ -244,7 +229,17 @@ def train(config, data_dir, output_dir, hf_repo=None, hf_ckpt_repo=None, max_tok
         return r + (1 - r) * 0.5 * (1 + math.cos(math.pi * min(1.0, p)))
 
     sched = torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda)
-    model, optimizer, sched = accelerator.prepare(model, optimizer, sched)
+    # One prepare for every object that load_state/accumulate expects.
+    model, optimizer, sched, dl = accelerator.prepare(model, optimizer, sched, dl)
+
+    if resume and os.path.isdir(latest):
+        try:
+            accelerator.load_state(latest)
+            _load_model_weights(model, latest)
+            _set_rng_state(torch.load(os.path.join(latest, "rng_state.pt"), map_location="cpu", weights_only=False))
+            accelerator.print("resumed:", start_step, start_tokens, flush=True)
+        except Exception as e:
+            raise RuntimeError(f"resume failed from {latest}: {e}") from e
     accelerator.print("shards:", len(shards), "samples:", ds.total, "start_step:", start_step, flush=True)
 
     step = start_step
@@ -292,7 +287,7 @@ def train(config, data_dir, output_dir, hf_repo=None, hf_ckpt_repo=None, max_tok
                 if limit and tokens_seen >= limit:
                     stop = True
                     break
-                if cfg.get("max_steps") and step >= start_step + int(cfg["max_steps"]):
+                if max_steps > 0 and step >= start_step + max_steps:
                     stop = True
                     break
     final_state = os.path.join(output_dir, "final_state")

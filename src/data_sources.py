@@ -94,12 +94,34 @@ def iter_hplt(limit: int | None = None, max_shards: int = 20) -> Iterator[str]:
         if limit and yielded >= limit:
             return
 
+def _wikidata_parts(row: dict) -> list[str]:
+    """Build an Indonesian verbalization, preferring localized labels."""
+    def value(prop: str) -> str:
+        return row.get(prop + "Label", {}).get("value") or row.get(prop, {}).get("value", "")
+
+    label = row.get("label", {}).get("value", "")
+    parts = [f"{label} adalah"]
+    if row.get("p31"):
+        parts.append("berjenis " + value("p31"))
+    if row.get("p17"):
+        parts.append("di negara " + value("p17"))
+    elif row.get("p131"):
+        parts.append("di wilayah " + value("p131"))
+    if row.get("p569"):
+        # Dates are not usefully labeled; keep the literal value.
+        parts.append("lahir " + row["p569"]["value"])
+    if row.get("p577"):
+        parts.append("dirilis " + row["p577"]["value"])
+    return parts
+
+
 def iter_wikidata(limit: int | None = None, max_entities: int = 50000) -> Iterator[str]:
     """Verbalize Wikidata entities with Indonesian labels and a small property set."""
     import time
     endpoint = "https://query.wikidata.org/sparql"
     q = """
-    SELECT ?item ?label ?p31 ?p17 ?p131 ?p569 ?p577 WHERE {
+    SELECT ?item ?label ?p31 ?p31Label ?p17 ?p17Label ?p131 ?p131Label
+           ?p569 ?p569Label ?p577 ?p577Label WHERE {
       ?item rdfs:label ?label .
       FILTER(LANG(?label) = "id")
       ?item wdt:P31 ?p31 .
@@ -123,18 +145,7 @@ def iter_wikidata(limit: int | None = None, max_entities: int = 50000) -> Iterat
         if not rows:
             break
         for row in rows:
-            label = row.get("label", {}).get("value", "")
-            parts = [f"{label} adalah"]
-            if row.get("p31"):
-                parts.append("berjenis " + row["p31"]["value"])
-            if row.get("p17"):
-                parts.append("di negara " + row["p17"]["value"])
-            elif row.get("p131"):
-                parts.append("di wilayah " + row["p131"]["value"])
-            if row.get("p569"):
-                parts.append("lahir " + row["p569"]["value"])
-            if row.get("p577"):
-                parts.append("dirilis " + row["p577"]["value"])
+            parts = _wikidata_parts(row)
             if len(parts) > 1:
                 yield " ".join(parts) + "."
                 n += 1

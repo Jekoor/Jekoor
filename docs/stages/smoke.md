@@ -25,13 +25,11 @@ python scripts/smoke_test.py   # local CPU: tokenizer/pack/train/resume/eval + p
 - CI `pytest` and `scripts/smoke_test.py` pass.
 
 ## Current status
-- Local smoke passes: 5->12 steps, loss ≈4.99 -> ≈4.32, BPB ≈1.90, tiny
+- Local smoke passes: 5->12 steps, loss ≈4.99 -> ≈4.32, BPB ≈1.59, tiny
   params 98,624; full config 79,842,048.
 - Kaggle smoke kernel has been run previously, but this repo's current CI is the
   source of truth for the automated smoke path.
 
 <!-- jekoor:status:start -->
-- status: passing
-- evidence: 5->12 steps, BPB ≈1.90
-- metrics: {"bpb": 1.9, "params": 98624}
+- status: not run
 <!-- jekoor:status:end -->

@@ -1,10 +1,11 @@
 import os
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from src.orchestrator import build_plan
+from src.orchestrator import _repo_exists, _train_payload, build_plan
 
 
 def test_smoke_uses_isolated_repos_and_cpu():
@@ -81,3 +82,42 @@ def test_sft_and_eval_are_isolated():
     assert "Jekoor/jekoor-80m-data-2b" in joined
     assert "Jekoor/jekoor-80m-base-2b" in joined
     assert "evaluate.py" in joined
+
+def test_train_payload_contains_top_level_model_and_overrides(tmp_path):
+    import yaml
+    cfg = yaml.safe_load(open("configs/smoke.yaml"))
+    args = SimpleNamespace(target_tokens=12345, max_steps=15)
+    payload, train_cfg = _train_payload(cfg, "smoke", args)
+    assert "model" in payload
+    assert "model" not in train_cfg
+    assert train_cfg["max_tokens"] == 12345
+    assert train_cfg["max_steps"] == 15
+    assert payload["train"]["max_steps"] == 15
+
+
+def test_repo_exists_uses_model_type_for_checkpoints(monkeypatch):
+    calls = []
+    class FakeApi:
+        def __init__(self, token=None): pass
+        def repo_exists(self, repo, repo_type):
+            calls.append((repo, repo_type))
+            return True
+    monkeypatch.setattr("huggingface_hub.HfApi", lambda token=None: FakeApi())
+    assert _repo_exists("Jekoor/jekoor-80m-checkpoints", None, repo_type="model")
+    assert calls == [("Jekoor/jekoor-80m-checkpoints", "model")]
+
+def test_workflows_export_kernel_and_status_default():
+    batch = Path(".github/workflows/kaggle-batch.yml").read_text()
+    assert "export KERNEL_NAME" in batch
+    status = Path(".github/workflows/kaggle-status.yml").read_text()
+    assert 'default: "aryaseptiananggara/jekoor-smoke"' in status
+
+def test_train_payload_train_2b_uses_model_top_level(tmp_path):
+    import yaml
+    cfg = yaml.safe_load(open("configs/train.yaml"))
+    args = SimpleNamespace(target_tokens=12345, max_steps=15)
+    payload, train_cfg = _train_payload(cfg, "train-2b", args)
+    assert "model" in payload
+    assert train_cfg["max_tokens"] == 12345
+    assert train_cfg["max_steps"] == 15
+    assert "model" not in train_cfg

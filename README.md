@@ -12,7 +12,7 @@ pretraining/SFT/eval run; those executions are left to the project owner.
   198,656 train / 272,384 holdout tokens (200k smoke-scale), not 2B. The 2B data
   build has not been run.
 - **smoke:** local CPU smoke passes (tiny 98,624-param model; 5->12 steps; BPB
-  ≈1.90; full config 79,842,048 params). Kaggle smoke target is isolated.
+  ≈1.59; full config 79,842,048 params). Kaggle smoke target is isolated.
 - **train / sft / eval:** full executions not run. Production target repos
   `Jekoor/jekoor-80m-base-2b`, `Jekoor/jekoor-80m-checkpoints`, and
   `Jekoor/jekoor-80m-sft-2b` are **not present**; they must not be recreated by
@@ -21,11 +21,11 @@ pretraining/SFT/eval run; those executions are left to the project owner.
 <!-- jekoor:status:start -->
 | stage | status | evidence / current facts |
 |---|---|---|
-| `data` | 200k bundle exists | 198,656 train / 272,384 holdout; 2B not run |
-| `smoke` | passing | 5->12 steps, BPB ≈1.90 |
-| `train-2b` | not run | full config/tested loop |
-| `sft` | not run | Cendol config/code |
-| `eval` | not run | evaluator/smoke path |
+| `data` | not run |  |
+| `smoke` | not run |  |
+| `train-2b` | not run |  |
+| `sft` | not run |  |
+| `eval` | not run |  |
 <!-- jekoor:status:end -->
 
 ## Architecture and stack

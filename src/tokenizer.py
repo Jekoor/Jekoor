@@ -4,7 +4,7 @@ from tokenizers import Tokenizer, models, trainers, pre_tokenizers, decoders, pr
 def train_tokenizer(texts, vocab_size: int = 32000, out_dir: str = "tokenizer", special=None):
     os.makedirs(out_dir, exist_ok=True)
     tokenizer = Tokenizer(models.BPE(unk_token="<unk>"))
-    tokenizer.pre_tokenizer = pre_tokenizers.Whitespace()
+    tokenizer.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
     tokenizer.decoder = decoders.ByteLevel()
     trainer = trainers.BpeTrainer(vocab_size=vocab_size, special_tokens=special or ["<unk>", "<pad>", "<bos>", "<eos>"], show_progress=False)
     tokenizer.train_from_iterator(texts, trainer=trainer)

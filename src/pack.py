@@ -34,13 +34,13 @@ class TokenPacker:
     def _flush(self, final=False):
         if not self.buf:
             return
-        arr = np.asarray(self.buf, dtype=self.dtype)
+        full = np.asarray(self.buf, dtype=self.dtype)
         # pad/truncate to whole sequences
-        n = (len(arr) // self.seq_len) * self.seq_len
+        n = (len(full) // self.seq_len) * self.seq_len
         if n == 0:
-            self.buf = []
             return
-        arr = arr[:n].reshape(-1, self.seq_len)
+        remainder = full[n:]
+        arr = full[:n].reshape(-1, self.seq_len)
         path = os.path.join(self.out_dir, f"shard_{self.shard_idx:05d}.npy")
         np.save(path, arr)
         self.paths.append(path)
@@ -52,14 +52,17 @@ class TokenPacker:
                                    "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}) + "\n")
         self.shard_tokens += n
         self.shard_idx += 1
-        self.buf = []
+        self.buf = remainder.tolist()
 
     def add(self, text: str):
         ids = self.tok.encode(text).ids
         if not ids:
             return
-        # ensure EOS between documents
-        ids = ids + [self.tok.token_to_id("<eos>")]
+        eos_id = self.tok.token_to_id("<eos>")
+        # TemplateProcessing already appends <eos>; append only when the
+        # tokenizer does not (avoids <eos><eos> while staying compatible).
+        if eos_id is not None and ids[-1] != eos_id:
+            ids.append(eos_id)
         self.buf.extend(ids)
         if len(self.buf) >= self.seq_len * 200:
             self._flush()

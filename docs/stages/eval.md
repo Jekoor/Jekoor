@@ -34,5 +34,4 @@ python scripts/evaluate.py --model <model> --data <holdout> --out eval.json \
 
 <!-- jekoor:status:start -->
 - status: not run
-- evidence: evaluator/smoke path
 <!-- jekoor:status:end -->

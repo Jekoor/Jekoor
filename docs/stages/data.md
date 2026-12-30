@@ -46,7 +46,5 @@ orchestrator only adds them when a manifest or Hub dataset exists.
 - The full 2B build has not been run.
 
 <!-- jekoor:status:start -->
-- status: 200k bundle exists
-- evidence: 198,656 train / 272,384 holdout; 2B not run
-- metrics: {"holdout_tokens": 272384, "train_tokens": 198656}
+- status: not run
 <!-- jekoor:status:end -->

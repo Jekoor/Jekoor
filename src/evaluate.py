@@ -11,7 +11,10 @@ def evaluate_bpb(model, shards, tokenizer=None, max_batches=50):
             chunk = torch.from_numpy(np.asarray(row, dtype=np.int64)).to(device).unsqueeze(0)
             if chunk.shape[1] < 2: continue
             out = model(input_ids=chunk, labels=chunk)
-            n = chunk.shape[1]
+            # HF causal LM predicts tokens 1..N-1 (one shifted target).
+            n = chunk.shape[1] - 1
+            if n <= 0:
+                continue
             total_nll += float(out.loss) * n
             text = tokenizer.decode(row.tolist(), skip_special_tokens=True) if tokenizer is not None else ""
             total_bytes += max(1, len(text.encode("utf-8")))
@@ -26,7 +29,7 @@ def cloze_accuracy(model, shards, n=200):
         arr = np.load(path, mmap_mode="r")
         for row in arr[:2000]:
             chunk = torch.from_numpy(np.asarray(row, dtype=np.int64)).to(device).unsqueeze(0)
-            if chunk.shape[1] < 20: continue
+            if chunk.shape[1] <= 20: continue
             for _ in range(5):
                 pos = int(torch.randint(10, chunk.shape[1]-10, (1,)))
                 inp = chunk.clone(); tgt = int(chunk[0, pos]); inp[0, pos] = 0
