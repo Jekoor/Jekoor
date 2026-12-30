@@ -35,7 +35,14 @@ def ensure_code():
         # Kaggle may execute the uploaded code from a subdirectory (observed
         # /kaggle/src/script.py), while the bundle sits one level up. Locate
         # the bundled scripts directory instead of assuming HERE is the root.
-        candidates = [HERE, os.path.dirname(HERE), "/kaggle"]
+        candidates = [
+            HERE,
+            os.path.dirname(HERE),
+            "/kaggle",
+            os.path.join(HERE, "kaggle"),
+            os.path.join(os.path.dirname(HERE), "kaggle"),
+            "/kaggle/src/kaggle",
+        ]
         for base in candidates:
             if os.path.isfile(os.path.join(base, "scripts", "run_kaggle.py")):
                 os.chdir(base)
