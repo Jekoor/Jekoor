@@ -3,7 +3,7 @@
 ## 2026-12-30 — M0 setup
 - Read PLAN.md; cloned `Jekoor/Jekoor`.
 - GitHub token klasik bekerja (commit PLAN.md `94f8d42`).
-- HF token lama valid (`aryasptn-a`).
+- HF token di `jekoor-creds` valid (`aryasptn-a`), admin org `Jekoor`; upload target `Jekoor/...`.
 - Kaggle GPU T4x2 terverifikasi (torch 2.11+cu130, 2 devices).
 - Disk lokal ~14 GB; venv CPU dibuat.
 
@@ -34,9 +34,10 @@
 - Release `v0.1.0-smoke` dibuat (tag/Release) dengan metrik smoke dan catatan bahwa 2B belum dijalankan.
 - SFT TRL: fix truncasi prompt agar completion-only label tidak ter-drop; smoke lokal 8 row Cendol, 2 step CPU, `SFT done` (loss 9.619 model tiny); PR #12 merged, CI hijau.
 - Refactor naming/paths (#14): package umum → `src/`, folder kernel → `kaggle/`; output `/kaggle/working/outputs/{data,base,sft}`; semua import/path/workflow/README diperbarui.
-- Data: `prepare_data.py` membuat/upload HF dataset `aryasptn-a/jekoor-80m-data-2b` (tokenizer/shards/manifest), dan memulihkan manifest/shards/tokenizer saat resume.
-- Config: `aryasptn-a/jekoor-80m-{data,base,sft-2b,checkpoints}`; `src/sft.py` meneruskan `token=hf_token` ke `HfApi`.
+- Data: `prepare_data.py` membuat/upload HF dataset `Jekoor/jekoor-80m-data-2b` (tokenizer/shards/manifest), dan memulihkan manifest/shards/tokenizer saat resume.
+- Config: `Jekoor/jekoor-80m-{data,base,sft-2b,checkpoints}`; `src/sft.py` meneruskan `token=hf_token` ke `HfApi`.
 - Workflow: `stage=data` CPU (`enable_gpu:false`, tanpa `--accelerator`); `smoke/train-2b/sft/eval` T4.
 - Data/SFT: parquet shard reader (FineWeb2-HQ/Common Corpus/Cendol) menghindari streaming abort; `prepare_data` memakai `shards.jsonl`/manifest; SFT Cendol 5 row/2 step CPU OK.
 - PR #15 squash merge ke main `0a8716a`; CI hijau (2 jobs, ~50–59s). Rename/paths/data/SFT/workflow tersimpan; no old refs.
+- PR #19: target HF org `Jekoor` (`jekoor-80m-{data,base,sft-2b,checkpoints}`), creds `hf.env`, docs identitas.
 - Full 2B training + SFT + eval belum dijalankan; issue #8 tetap terbuka sebagai blokir kuota/waktu. Kaggle smoke v2/v3/v4 di-cancel oleh user; jangan double-run.

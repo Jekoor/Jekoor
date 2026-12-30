@@ -4,7 +4,7 @@ Model bahasa Indonesia **79.842.048 parameter** (HF Llama, tied embeddings): d_m
 
 ## Stack
 
-- Data: `datatrove` reader/filter/writer bila tersedia; fallback parquet shard reader + `datasketch` (exact + MinHash/LSH). Manifest per shard; upload/resume ke HF dataset `aryasptn-a/jekoor-80m-data-2b`.
+- Data: `datatrove` reader/filter/writer bila tersedia; fallback parquet shard reader + `datasketch` (exact + MinHash/LSH). Manifest per shard; upload/resume ke HF dataset `Jekoor/jekoor-80m-data-2b`.
 - Tokenizer: BPE Rust `tokenizers`, diekspor ke `PreTrainedTokenizerFast`.
 - Pretraining: `LlamaConfig`/`LlamaForCausalLM` + `accelerate` (DDP, fp16, grad accumulation, GradScaler, checkpoint/HF auto-resume).
 - SFT: `trl.SFTTrainer` + `completion_only_loss=True`; gagal load data => error keras (tanpa dummy).
@@ -24,7 +24,8 @@ Locally/smoke: `python scripts/run_kaggle.py --smoke`.
 
 ## Artefak
 
-- Data/tokenizer HF `aryasptn-a/jekoor-80m-data-2b`; base `aryasptn-a/jekoor-80m-base-2b`; SFT `aryasptn-a/jekoor-80m-sft-2b`; checkpoints `aryasptn-a/jekoor-80m-checkpoints`.
+- Data/tokenizer HF `Jekoor/jekoor-80m-data-2b`; base `Jekoor/jekoor-80m-base-2b`; SFT `Jekoor/jekoor-80m-sft-2b`; checkpoints `Jekoor/jekoor-80m-checkpoints`.
+- Identitas: GitHub `aryasep-a` (repo `Jekoor/Jekoor`); Kaggle `aryaseptiananggara` (kernel/dataset `jekoor-creds`); HF token dari `jekoor-creds` (`aryasptn-a`) dan admin org `Jekoor`, sehingga upload ke `Jekoor/...`.
 
 ## GitHub workflow / automasi
 
