@@ -121,3 +121,15 @@ def test_train_payload_train_2b_uses_model_top_level(tmp_path):
     assert train_cfg["max_tokens"] == 12345
     assert train_cfg["max_steps"] == 15
     assert "model" not in train_cfg
+
+def test_data_stage_hf_repo_override(tmp_path):
+    args = SimpleNamespace(
+        stage="data", smoke=False, target_tokens=None, max_steps=None,
+        tokenizer_vocab=16384, data_dir=None, out_dir=None, sft_dir=None,
+        hf_repo="Jekoor/jekoor-80m-data-2b-v2", hf_ckpt_repo=None, sft_repo=None,
+        resume=False, dry_run=True,
+    )
+    plan = build_plan("data", args)
+    cmd = " ".join(plan["commands"][0])
+    assert "--hf-repo Jekoor/jekoor-80m-data-2b-v2" in cmd
+    assert "--hf-repo Jekoor/jekoor-80m-data-2b " not in cmd
