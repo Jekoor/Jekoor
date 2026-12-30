@@ -1,7 +1,7 @@
 train:
   output_dir: /kaggle/working/outputs/base
-  hf_repo: aryasptn-a/jekoor-80m-base-2b
-  hf_ckpt_repo: aryasptn-a/jekoor-80m-checkpoints
+  hf_repo: Jekoor/jekoor-80m-base-2b
+  hf_ckpt_repo: Jekoor/jekoor-80m-checkpoints
   seed: 42
   batch_size: 4
   grad_accum: 2

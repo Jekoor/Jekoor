@@ -1,5 +1,5 @@
 data:
-  hf_repo: aryasptn-a/jekoor-80m-data-2b
+  hf_repo: Jekoor/jekoor-80m-data-2b
   target_tokens: 2000000000
   max_docs: 2000000
   seq_len: 2048

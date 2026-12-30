@@ -1,7 +1,7 @@
 sft:
-  base_model: aryasptn-a/jekoor-80m-base-2b
+  base_model: Jekoor/jekoor-80m-base-2b
   output_dir: /kaggle/working/outputs/sft
-  hf_repo: aryasptn-a/jekoor-80m-sft-2b
+  hf_repo: Jekoor/jekoor-80m-sft-2b
   max_samples: 20000
   max_seq_len: 1024
   epochs: 1
