@@ -81,6 +81,32 @@ jobs:
           d["enable_gpu"] = "false" if stage in ("data", "smoke") else "true"
           json.dump(d, open(p, "w"), indent=2)
           PY
+      - name: Set per-stage kernel slug
+        env:
+          OWNER: ${{ secrets.KAGGLE_USERNAME }}
+          STAGE: ${{ inputs.stage }}
+        run: |
+          case "${STAGE}" in
+            data) KERNEL_NAME="jekoor-data" ;;
+            smoke) KERNEL_NAME="jekoor-smoke" ;;
+            train-2b) KERNEL_NAME="jekoor-train-2b" ;;
+            sft) KERNEL_NAME="jekoor-sft" ;;
+            eval) KERNEL_NAME="jekoor-eval" ;;
+            *) echo "unknown stage: ${STAGE}" >&2; exit 1 ;;
+          esac
+          if [ -z "${OWNER:-}" ]; then
+            echo "KAGGLE_USERNAME secret belum diset." >&2
+            exit 1
+          fi
+          python - <<'PY'
+          import json, os
+          p = "kaggle/kernel-metadata.json"
+          d = json.load(open(p))
+          d["id"] = f"{os.environ['OWNER']}/{os.environ['KERNEL_NAME']}"
+          d["title"] = os.environ["KERNEL_NAME"]
+          json.dump(d, open(p, "w"), indent=2)
+          print("kernel:", d["id"])
+          PY
       - name: Push kernel (no GPU held here)
         run: |
           if [ "${{ inputs.stage }}" = "data" ] || [ "${{ inputs.stage }}" = "smoke" ]; then
