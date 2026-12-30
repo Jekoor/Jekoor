@@ -1,6 +1,6 @@
 {
-  "id": "aryaseptiananggara/jekoor-smoke-pipeline-v4",
-  "title": "jekoor-smoke-pipeline-v4",
+  "id": "aryaseptiananggara/jekoor-80m-batch",
+  "title": "jekoor-80m-batch",
   "code_file": "run.py",
   "language": "python",
   "kernel_type": "script",
@@ -8,7 +8,9 @@
   "enable_gpu": "true",
   "enable_internet": "true",
   "machine_shape": "",
-  "dataset_sources": [],
+  "dataset_sources": [
+    "aryaseptiananggara/jekoor-creds"
+  ],
   "competition_sources": [],
   "kernel_sources": []
 }

@@ -27,7 +27,7 @@ def load_sft_rows(max_samples=2000):
     return rows
 
 
-def sft(config, base_model, output_dir, hf_repo=None, max_samples=2000, max_steps=-1):
+def sft(config, base_model, output_dir, hf_repo=None, max_samples=2000, max_steps=-1, resume=False):
     cfg = config.get("sft", {})
     tok = AutoTokenizer.from_pretrained(base_model, use_fast=True)
     from .tokenizer import vocab_size as _vs
@@ -52,20 +52,29 @@ def sft(config, base_model, output_dir, hf_repo=None, max_samples=2000, max_step
         fp16=bool(cfg.get("fp16", True) and torch.cuda.is_available()),
         bf16=False,
         logging_steps=10,
-        save_strategy="no",
+        save_strategy="steps",
+        save_steps=int(cfg.get("save_steps", 100)),
+        save_total_limit=int(cfg.get("save_total_limit", 2)),
         report_to=[],
         completion_only_loss=True,
         packing=False,
     )
+    resume_ckpt = None
+    if resume and output_dir:
+        ckpts = sorted([c for c in __import__("glob").glob(os.path.join(output_dir, "checkpoint-*")) if os.path.isdir(c)],
+                       key=lambda p: int(p.rsplit("-", 1)[-1]))
+        if ckpts:
+            resume_ckpt = ckpts[-1]
     trainer = SFTTrainer(model=model, args=args, train_dataset=ds, processing_class=tok)
-    trainer.train()
+    trainer.train(resume_from_checkpoint=resume_ckpt)
     trainer.save_model(output_dir)
     tok.save_pretrained(output_dir)
     if hf_repo:
         try:
             from huggingface_hub import HfApi
             HfApi().create_repo(hf_repo, repo_type="model", exist_ok=True)
-            HfApi().upload_folder(folder_path=output_dir, repo_id=hf_repo, commit_message="SFT checkpoint")
+            HfApi().upload_folder(folder_path=output_dir, repo_id=hf_repo, commit_message="SFT checkpoint",
+                                 allow_patterns=["*.json", "*.safetensors", "*.txt", "tokenizer*", "*.model"])
         except Exception as e:
             print("HF upload failed:", e, flush=True)
     print("SFT done", flush=True)
