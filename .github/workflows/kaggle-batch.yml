@@ -78,12 +78,12 @@ jobs:
           stage = os.environ.get("STAGE", "smoke")
           p = "kaggle/kernel-metadata.json"
           d = json.load(open(p))
-          d["enable_gpu"] = "false" if stage == "data" else "true"
+          d["enable_gpu"] = "false" if stage in ("data", "smoke") else "true"
           json.dump(d, open(p, "w"), indent=2)
           PY
       - name: Push kernel (no GPU held here)
         run: |
-          if [ "${{ inputs.stage }}" = "data" ]; then
+          if [ "${{ inputs.stage }}" = "data" ] || [ "${{ inputs.stage }}" = "smoke" ]; then
             kaggle kernels push -p kaggle
           else
             kaggle kernels push -p kaggle --accelerator NvidiaTeslaT4
