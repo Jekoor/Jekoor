@@ -2,9 +2,9 @@ import re
 from typing import Iterable
 
 _PII = [
-    re.compile(r"\b\d{9,16}\b"),  # NIK/phone-ish
-    re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"),
-    re.compile(r"\+?\d[\d\s-]{7,15}\d"),
+    re.compile(r"\b\d{16}\b"),                    # NIK (16 digit, tanpa separator)
+    re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"),      # email
+    re.compile(r"\b(?:\+62|62|0)8[0-9]{7,12}\b"), # nomor HP Indonesia
 ]
 
 def contains_pii(text: str) -> bool:
