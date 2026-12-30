@@ -1,4 +1,5 @@
-import json, os
+import json
+import os
 from tokenizers import Tokenizer, models, trainers, pre_tokenizers, decoders, processors
 
 def train_tokenizer(texts, vocab_size: int = 32000, out_dir: str = "tokenizer", special=None):

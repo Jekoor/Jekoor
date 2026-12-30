@@ -317,22 +317,18 @@ def main():
         if need <= 0:
             return 0, True
         nonlocal docs_seen
-        old_tokens = int(actuals.get(name, 0))
         packer.set_source(name)
         iterator = source_iterators[name](per_source_limit)
         added_total = 0
         docs_total = 0
         texts_total = 0
-        exhausted = False
         try:
             for t in iterator:
                 if args.max_docs and docs_seen >= args.max_docs:
-                    exhausted = True
                     break
                 docs_seen += 1
                 docs_total += 1
                 if args.limit_per_source and docs_total >= args.limit_per_source:
-                    exhausted = True
                     break
                 if not passes_filters(t, min_chars=args.min_chars, min_words=args.min_words):
                     counts[name + "_dropped"] += 1

@@ -1,5 +1,8 @@
-import json, os, re, requests, io, gzip, zipfile
-from typing import Iterable, Iterator
+import json
+import os
+import requests
+import io
+from typing import Iterator
 
 def _text_from_obj(obj: dict) -> str:
     for k in ("text", "content", "body"):
@@ -17,7 +20,6 @@ def _parquet_files(repo: str, prefix: str) -> list[str]:
 def _iter_parquet(repo: str, prefix: str, columns: list[str], limit: int | None = None,
                   filter_fn=None) -> Iterator[str]:
     """Read parquet shards one at a time (avoids datasets streaming/GIL shutdown abort)."""
-    import os
     import pyarrow.parquet as pq
     from huggingface_hub import hf_hub_download
     n = 0

@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-import argparse, json, os, sys, torch, glob
+import argparse
+import json
+import os
+import sys
+import torch
+import glob
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from transformers import AutoTokenizer, AutoConfig, AutoModelForCausalLM
 from src.evaluate import evaluate_bpb, cloze_accuracy, generation_samples
