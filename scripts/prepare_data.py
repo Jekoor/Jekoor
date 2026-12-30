@@ -151,7 +151,9 @@ def main():
     if seen_tokens < args.target_tokens:
         add_source("wikidata", lambda limit: ds.iter_wikidata(limit))
 
-    packer.finish()
+    final_train = packer.finish()
+    if final_train["tokens"] == 0:
+        raise RuntimeError("prepare_data produced zero training tokens; refusing silent empty dataset")
     # holdout: create from a small separate sample (approx 1% of target)
     holdout_packer = TokenPacker(os.path.join(args.tokenizer_dir, "tokenizer.json"), args.seq_len, os.path.join(args.out_dir, "holdout"))
     try:
@@ -161,7 +163,7 @@ def main():
     except Exception as e:
         print("holdout failed:", e, flush=True)
     manifest["holdout"] = holdout_packer.finish()
-    manifest["tokens"] = packer.finish()["tokens"]
+    manifest["tokens"] = final_train["tokens"]
     manifest["shard_count"] = len(packer.paths)
     manifest["elapsed_s"] = round(time.time() - start, 1)
     with open(os.path.join(args.out_dir, "manifest.json"), "w", encoding="utf-8") as f:
