@@ -26,3 +26,36 @@ jobs:
         run: python scripts/smoke_test.py
       - name: Dry-run Kaggle batch
         run: python scripts/run_kaggle.py --smoke --dry-run
+      - name: Verify smoke batch limits
+        run: |
+          python scripts/run_kaggle.py --smoke --dry-run | tee /tmp/smoke-dry.txt
+          grep -q -- '--target-tokens 200000' /tmp/smoke-dry.txt
+          grep -q -- '--max-docs 200000' /tmp/smoke-dry.txt
+      - name: Kaggle HF token parser
+        run: |
+          python - <<'PY'
+          import os
+          import tempfile
+          from src import creds
+
+          for content in (
+              "HF_TOKEN=abcd1234\n",
+              "HF_TOKEN::abcd1234\n",
+              "export HF_TOKEN=\"abcd1234\"\n",
+              '{"HF_TOKEN": "abcd1234"}\n',
+              "HF_TOKEN: abcd1234\n",
+          ):
+              fd, path = tempfile.mkstemp()
+              os.close(fd)
+              with open(path, "w", encoding="utf-8") as f:
+                  f.write(content)
+              old = creds.HF_TOKEN_PATHS
+              creds.HF_TOKEN_PATHS = [path]
+              os.environ.pop("HF_TOKEN", None)
+              try:
+                  assert creds.load_kaggle_hf_token() == "abcd1234"
+              finally:
+                  creds.HF_TOKEN_PATHS = old
+                  os.unlink(path)
+          print("token parser OK")
+          PY

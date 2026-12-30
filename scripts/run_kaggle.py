@@ -31,7 +31,7 @@ def main():
     ap.add_argument("--no-resume", dest="resume", action="store_false")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
-    if args.smoke:
+    if args.stage == "smoke" or args.smoke:
         args.stage = "smoke"
         args.target_tokens = 200_000
         args.max_steps = 20
@@ -52,12 +52,12 @@ def main():
     ckpt_dir = os.path.join(args.out_dir, "ckpt")
     train_data_dir = os.path.join(args.data_dir, "train")
     tokenizer_dir = os.path.join(args.data_dir, "tokenizer")
-
+    max_docs = 200_000 if args.stage == "smoke" else 2_000_000
     data_cmd = [sys.executable, "scripts/prepare_data.py",
                 "--out-dir", args.data_dir,
                 "--tokenizer-dir", tokenizer_dir,
                 "--target-tokens", str(args.target_tokens),
-                "--max-docs", "2000000",
+                "--max-docs", str(max_docs),
                 "--seq-len", "2048",
                 "--vocab-size", str(args.tokenizer_vocab),
                 "--tokenizer-sample-docs", "2000"]
