@@ -31,7 +31,7 @@ Locally/smoke: `python scripts/run_kaggle.py --smoke`.
 
 - Semua perubahan lewat branch (`feat/...`, `fix/...`, `refactor/...`, `ci/...`, `docs/...`) dan PR ke `main`; `main` protektif: wajib CI hijau (`ci`), no force push/delete.
 - `.github/workflows/ci.yml`: compileall + smoke (tokenizer/pack/train/resume/eval + param count) + dry-run Kaggle.
-- `.github/workflows/kaggle-batch.yml`: `workflow_dispatch` saja (tidak auto GPU) dengan input `stage` (`data|smoke|train-2b|sft|eval`), `resume`, `extra_args`; memakai secrets `KAGGLE_USERNAME`/`KAGGLE_KEY`, mem-validate Python/YAML, push kernel, dan menulis ringkasan + URL ke `$GITHUB_STEP_SUMMARY`.
+- `.github/workflows/kaggle-batch.yml`: `workflow_dispatch` saja (tidak auto GPU) dengan input `stage` (`data|smoke|train-2b|sft|eval`), `resume`, `extra_args`; memakai secret `KAGGLE_API_TOKEN` (plus `KAGGLE_USERNAME` bila perlu), mem-validate Python/YAML, push kernel, dan menulis ringkasan + URL ke `$GITHUB_STEP_SUMMARY`.
 - `.github/workflows/kaggle-status.yml`: cek status/keluaran kernel tanpa menahan runner.
 - Kredensial HF: dataset private Kaggle `jekoor-creds` dimount ke `/kaggle/input/jekoor-creds/` (`hf.token` atau `hf.env`); helper `src/creds.py` membaca/menyet `HF_TOKEN` tanpa mencetak. Jangan commit token/`kaggle.json`.
 - Checkpoint: `train.py` menyimpan model/optimizer/scheduler/GradScaler/RNG + `progress.json`, upload ke HF tiap 30–45 menit atau 500M token, dan resume dari local/HF; `sft.py` memakai checkpoint TRL + resume; `prepare_data.py` memakai `shards.jsonl`, upload tokenizer/shards/manifest ke HF, dan memulihkan manifest/progres saat resume.
