@@ -174,6 +174,21 @@ def main():
         else:
             print("dataset repo not found; starting fresh:", args.hf_repo, flush=True)
 
+        # An empty/partially uploaded HF repo can restore zero files. If the
+        # manifest is gone and no shards exist, treat this as a fresh data
+        # build instead of failing on the missing tokenizer; never do that
+        # when shards are present, because overwriting them would lose data.
+        if args.resume_data and not os.path.exists(manifest_path):
+            if os.path.exists(shards_path):
+                raise SystemExit(
+                    "resume-data restored no manifest but found shards; refusing to "
+                    "overwrite a partially restored dataset. Run a fresh data stage "
+                    "or repair the HF repo first."
+                )
+            print("no manifest found after restore; starting fresh data build", flush=True)
+            args.resume_data = False
+            old = {}
+
     tokenizer_path = os.path.join(args.tokenizer_dir, "tokenizer.json")
     tokenizer_exists = os.path.exists(tokenizer_path)
     if args.resume_data and not tokenizer_exists:
