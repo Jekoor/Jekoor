@@ -47,6 +47,14 @@ def ensure_code():
             if os.path.isfile(os.path.join(base, "scripts", "run_kaggle.py")):
                 os.chdir(base)
                 return
+        # If this is a Kaggle script kernel, print what was uploaded so the
+        # next failure names the actual path instead of guessing.
+        print("bundle candidates:", [(b, os.path.isfile(os.path.join(b, "scripts", "run_kaggle.py"))) for b in candidates], flush=True)
+        for root, dirs, files in os.walk("/kaggle"):
+            if "scripts" in dirs and os.path.isfile(os.path.join(root, "scripts", "run_kaggle.py")):
+                print("bundle found at", root, flush=True)
+                os.chdir(root)
+                return
         # Kaggle script kernels sometimes upload only the code file. Fall back
         # to the public repo so the bundle gap cannot stop the run.
         print("bundled files not found; falling back to", PUBLIC_REPO_URL, flush=True)
