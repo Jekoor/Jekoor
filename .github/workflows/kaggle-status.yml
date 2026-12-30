@@ -1,0 +1,41 @@
+name: kaggle-status
+
+"on":
+  workflow_dispatch:
+    inputs:
+      kernel:
+        description: "Kernel slug (owner/name)"
+        required: true
+        default: "aryaseptiananggara/jekoor-80m-batch"
+
+permissions:
+  contents: read
+
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+      KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -q kaggle
+      - name: Check status
+        run: |
+          kaggle kernels status -k "${{ inputs.kernel }}" | tee /tmp/status.txt
+          cat /tmp/status.txt
+      - name: Download output/summary
+        run: |
+          kaggle kernels output -k "${{ inputs.kernel }}" > /tmp/output.txt 2>&1 || true
+          tail -200 /tmp/output.txt || true
+      - name: Summary
+        run: |
+          {
+            echo "## Kaggle status: ${{ inputs.kernel }}"
+            echo '```'
+            tail -100 /tmp/status.txt || true
+            echo '```'
+          } >> $GITHUB_STEP_SUMMARY

@@ -8,6 +8,8 @@ from transformers import LlamaConfig, LlamaForCausalLM
 
 
 def build_config(model_cfg: dict, vocab_size: int) -> LlamaConfig:
+    if hasattr(model_cfg, "to_dict"):
+        model_cfg = model_cfg.to_dict()
     return LlamaConfig(
         vocab_size=int(vocab_size),
         hidden_size=int(model_cfg.get("d_model", 768)),
@@ -22,8 +24,8 @@ def build_config(model_cfg: dict, vocab_size: int) -> LlamaConfig:
     )
 
 
-def build_model(model_cfg: dict, vocab_size: int):
-    cfg = build_config(model_cfg, vocab_size)
+def build_model(model_cfg, vocab_size: int):
+    cfg = model_cfg if isinstance(model_cfg, LlamaConfig) else build_config(model_cfg, vocab_size)
     return LlamaForCausalLM(cfg)
 
 

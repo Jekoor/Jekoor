@@ -1,11 +1,29 @@
-import subprocess, sys, os
-print("cloning repo...", flush=True)
-subprocess.run(["git", "clone", "https://github.com/Jekoor/Jekoor.git", "/kaggle/working/Jekoor"], check=True)
-os.chdir("/kaggle/working/Jekoor")
-print("installing dependencies (torch preinstalled)...", flush=True)
-subprocess.run([sys.executable, "-m", "pip", "install", "-q",
-    "transformers>=4.45", "trl>=0.12", "datatrove>=0.11", "datasets>=2.20",
-    "tokenizers>=0.20", "accelerate>=1.0", "datasketch>=1.6", "safetensors>=0.4",
-    "zstandard>=0.22", "langdetect>=1.0.9", "huggingface_hub>=0.25"], check=True)
-print("running smoke pipeline...", flush=True)
-subprocess.run([sys.executable, "scripts/run_kaggle.py", "--smoke"], check=True)
+import os, subprocess, sys
+
+stage = "smoke"
+try:
+    with open("stage.txt", encoding="utf-8") as f:
+        stage = f.read().strip() or "smoke"
+except FileNotFoundError:
+    pass
+
+resume = True
+try:
+    with open("resume.txt", encoding="utf-8") as f:
+        resume = f.read().strip().lower() not in ("false", "0", "no")
+except FileNotFoundError:
+    pass
+
+cmd = [sys.executable, "scripts/run_kaggle.py", "--stage", stage]
+if not resume:
+    cmd.append("--no-resume")
+try:
+    with open("extra_args.txt", encoding="utf-8") as f:
+        extra = f.read().strip()
+    if extra:
+        import shlex
+        cmd += shlex.split(extra)
+except FileNotFoundError:
+    pass
+print("running:", " ".join(cmd), flush=True)
+subprocess.run(cmd, check=True)

@@ -21,12 +21,18 @@ def main():
     ap.add_argument("--tokenizer-sample-docs", type=int, default=5000)
     ap.add_argument("--limit-per-source", type=int, default=None)
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--resume-data", action="store_true", help="append to existing shards/shards.jsonl instead of starting over")
+    ap.add_argument("--skip-tokenizer", action="store_true", help="reuse existing tokenizer dir")
     args = ap.parse_args()
     os.makedirs(args.out_dir, exist_ok=True)
     os.makedirs(args.tokenizer_dir, exist_ok=True)
 
-    print("collecting tokenizer sample...", flush=True)
-    tokenizer_texts = []
+    tokenizer_path = os.path.join(args.tokenizer_dir, "tokenizer.json")
+    if args.skip_tokenizer and os.path.exists(tokenizer_path):
+        print("reusing tokenizer at", args.tokenizer_dir, flush=True)
+    else:
+        print("collecting tokenizer sample...", flush=True)
+        tokenizer_texts = []
     try:
         for i, t in enumerate(ds.iter_fineweb2_hq(args.tokenizer_sample_docs)):
             tokenizer_texts.append(normalize_text(t))
@@ -38,9 +44,10 @@ def main():
             tokenizer_texts.append(normalize_text(t))
     except Exception as e:
         print("wikidata tokenizer sample failed:", e, flush=True)
-    if not tokenizer_texts:
-        tokenizer_texts = ["Ini adalah contoh teks bahasa Indonesia untuk pelatihan tokenizer." * 10]
-    train_tokenizer(tokenizer_texts, vocab_size=args.vocab_size, out_dir=args.tokenizer_dir)
+    if not args.skip_tokenizer or not os.path.exists(tokenizer_path):
+        if not tokenizer_texts:
+            tokenizer_texts = ["Ini adalah contoh teks bahasa Indonesia untuk pelatihan tokenizer." * 10]
+        train_tokenizer(tokenizer_texts, vocab_size=args.vocab_size, out_dir=args.tokenizer_dir)
     try:
         from jekoor_80m.tokenizer import export_fast_tokenizer
         export_fast_tokenizer(os.path.join(args.tokenizer_dir, "tokenizer.json"), args.tokenizer_dir)
@@ -48,14 +55,25 @@ def main():
         print("fast tokenizer export failed:", e, flush=True)
     print("tokenizer saved to", args.tokenizer_dir, flush=True)
 
-    packer = TokenPacker(os.path.join(args.tokenizer_dir, "tokenizer.json"), args.seq_len, os.path.join(args.out_dir, "train"))
-    manifest = {"seed": args.seed, "target_tokens": args.target_tokens, "seq_len": args.seq_len, "sources": {}, "filters": {"dropped_pii": 0, "dropped_toxic": 0, "dropped_quality": 0, "dropped_duplicate": 0}}
+    shards_path = os.path.join(args.out_dir, "shards.jsonl")
+    packer = TokenPacker(os.path.join(args.tokenizer_dir, "tokenizer.json"), args.seq_len, os.path.join(args.out_dir, "train"),
+                        manifest_path=shards_path, resume=bool(args.resume_data))
+    manifest = {"seed": args.seed, "target_tokens": args.target_tokens, "seq_len": args.seq_len,
+               "sources": {}, "filters": {"dropped_pii": 0, "dropped_toxic": 0, "dropped_quality": 0, "dropped_duplicate": 0},
+               "shards_manifest": shards_path, "resumed": bool(args.resume_data)}
+    if args.resume_data and os.path.exists(os.path.join(args.out_dir, "manifest.json")):
+        old = json.load(open(os.path.join(args.out_dir, "manifest.json"), encoding="utf-8"))
+        manifest["sources"] = old.get("sources", {})
+        manifest["filters"] = old.get("filters", manifest["filters"])
     counts = Counter()
-    seen_tokens = 0
+    seen_tokens = packer.n_tokens
     start = time.time()
 
     def add_source(name, iter_func, limit=None):
         nonlocal seen_tokens
+        if args.resume_data and name in manifest.get("sources", {}):
+            print(f"{name}: skipped (already in manifest)", flush=True)
+            return
         docs = 0
         texts = 0
         try:
@@ -97,6 +115,7 @@ def main():
         print("holdout failed:", e, flush=True)
     manifest["holdout"] = holdout_packer.finish()
     manifest["tokens"] = packer.finish()["tokens"]
+    manifest["shard_count"] = len(packer.paths)
     manifest["elapsed_s"] = round(time.time() - start, 1)
     with open(os.path.join(args.out_dir, "manifest.json"), "w", encoding="utf-8") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=2)
