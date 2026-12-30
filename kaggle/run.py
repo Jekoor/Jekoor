@@ -11,6 +11,11 @@ EXTRA_ARGS = ""
 # Set a git URL only to clone a public repo instead of using the bundle.
 REPO_URL = ""
 REPO_REF = "main"
+# Bundled script kernels did not upload the extra bundle files in this run, so
+# fall back to the public repo when the bundle is incomplete. Keep REPO_URL=""
+# for private repos that are uploaded with the bundle; set REPO_URL explicitly
+# to clone a private repo with credentials.
+PUBLIC_REPO_URL = "https://github.com/Jekoor/Jekoor.git"
 
 GPU_STAGES = {"train-2b", "sft", "eval"}
 
@@ -35,12 +40,16 @@ def ensure_code():
             if os.path.isfile(os.path.join(base, "scripts", "run_kaggle.py")):
                 os.chdir(base)
                 return
-        raise RuntimeError(
-            "REPO_URL is empty but the bundled code was not found next to "
-            f"run.py (expected {HERE}/scripts or a parent with scripts/run_kaggle.py). "
-            "Re-push the kernel with the workflow bundle step, or set REPO_URL "
-            "to a public repo."
-        )
+        # Kaggle script kernels sometimes upload only the code file. Fall back
+        # to the public repo so the bundle gap cannot stop the run.
+        print("bundled files not found; falling back to", PUBLIC_REPO_URL, flush=True)
+        if not os.path.isdir(os.path.join(REPO_DIR, ".git")):
+            run(["git", "clone", "--depth", "1", PUBLIC_REPO_URL, REPO_DIR])
+        else:
+            run(["git", "fetch", "--depth", "1", "origin", REPO_REF], cwd=REPO_DIR)
+            run(["git", "checkout", "--force", REPO_REF], cwd=REPO_DIR)
+        os.chdir(REPO_DIR)
+        return
     if not os.path.isdir(os.path.join(REPO_DIR, ".git")):
         run(["git", "clone", "--depth", "1", REPO_URL, REPO_DIR])
     else:
