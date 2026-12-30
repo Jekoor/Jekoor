@@ -67,5 +67,6 @@
 - Tests: `pytest -q` -> **11 passed**; `scripts/smoke_test.py` -> tiny 5->12 steps, loss
   4.9789 -> 4.2927, BPB ≈1.90, params 98,624, full params 79,842,048.
 - `Jekoor/jekoor-80m-base-2b` and `Jekoor/jekoor-80m-checkpoints` were deleted smoke
-  artifacts and verified absent; `Jekoor/jekoor-80m-data-2b` remains. Full 2B/SFT/eval
-  were not run and no fake production models were created.
+  artifacts and verified absent. The old `Jekoor/jekoor-80m-data-2b` bundle was
+  then deleted on request; the first data run auto-creates the same repo name.
+  Full 2B/SFT/eval were not run and no fake production models were created.

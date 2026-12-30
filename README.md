@@ -8,9 +8,10 @@ pretraining/SFT/eval run; those executions are left to the project owner.
 
 ## Status
 
-- **data:** production dataset target exists at `Jekoor/jekoor-80m-data-2b` with
-  198,656 train / 272,384 holdout tokens (200k smoke-scale), not 2B. The 2B data
-  build has not been run.
+- **data:** the old `Jekoor/jekoor-80m-data-2b` bundle (198,656 train /
+  272,384 holdout tokens, no dedup index) was deleted on request. The first
+  data run auto-creates the same repo name with a fresh bundle; the 2B build has
+  not been run.
 - **smoke:** local CPU smoke passes (tiny 98,624-param model; 5->12 steps; BPB
   ≈1.59; full config 79,842,048 params). Kaggle smoke target is isolated.
 - **train / sft / eval:** full executions not run. Production target repos

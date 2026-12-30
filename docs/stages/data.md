@@ -11,8 +11,9 @@ stage is CPU-only and does not train a model.
 - Outputs: `data/tokenizer/`, `data/train/shard_*.npy` (uint16), `data/holdout/`,
   `data/shards.jsonl`, `data/manifest.json`, `data/data_card.md`, and the dedup
   index under `data/dedup/`.
-- Hub target: `Jekoor/jekoor-80m-data-2b` (production). Smoke data target is
-  separate: `Jekoor/jekoor-80m-smoke-data-200k`.
+- Hub target: `Jekoor/jekoor-80m-data-2b` (production). The old bundle was
+  deleted; the first run auto-creates this repo. Smoke data target is separate:
+  `Jekoor/jekoor-80m-smoke-data-200k`.
 
 ## Config
 `configs/data.yaml`: target 2,000,000,000 tokens, max docs 2,000,000, seq 2048,
@@ -30,8 +31,9 @@ python scripts/prepare_data.py --out-dir /kaggle/working/outputs/data \
   --hf-repo Jekoor/jekoor-80m-data-2b
 ```
 
-The first data run must not pass `--resume-data/--skip-tokenizer`; the
-orchestrator only adds them when a manifest or Hub dataset exists.
+The first data run must not pass `--resume-data/--skip-tokenizer`. With the
+repo missing, `resume=true` now falls back to a fresh run and auto-creates the
+same repo; resume only happens when the Hub dataset exists.
 
 ## Gates / success criteria
 - Non-zero manifest `tokens`; every train shard is uint16 with seq 2048 rows.
@@ -41,8 +43,8 @@ orchestrator only adds them when a manifest or Hub dataset exists.
 - Upload succeeds; `manifest.json` is readable and contains `data_card.md`.
 
 ## Current status
-- `Jekoor/jekoor-80m-data-2b` exists with 198,656 train / 272,384 holdout
-  tokens (200k smoke-scale), not 2B.
+- `Jekoor/jekoor-80m-data-2b` was deleted (old 198,656 train / 272,384 holdout
+  bundle, no dedup index). The first run recreates it with a fresh bundle.
 - The full 2B build has not been run.
 
 <!-- jekoor:status:start -->

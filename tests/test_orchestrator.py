@@ -133,3 +133,29 @@ def test_data_stage_hf_repo_override(tmp_path):
     cmd = " ".join(plan["commands"][0])
     assert "--hf-repo Jekoor/jekoor-80m-data-2b-v2" in cmd
     assert "--hf-repo Jekoor/jekoor-80m-data-2b " not in cmd
+
+def test_data_stage_resume_requires_existing_hf_repo(tmp_path, monkeypatch):
+    args = SimpleNamespace(
+        stage="data", smoke=False, target_tokens=None, max_steps=None,
+        tokenizer_vocab=16384, data_dir=str(tmp_path / "data"), out_dir=None, sft_dir=None,
+        hf_repo="Jekoor/jekoor-80m-data-2b", hf_ckpt_repo=None, sft_repo=None,
+        resume=True, dry_run=True,
+    )
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "manifest.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr("src.orchestrator._repo_exists", lambda *a, **k: False)
+    plan = build_plan("data", args)
+    assert "--resume-data" not in " ".join(plan["commands"][0])
+
+
+def test_data_stage_resumes_when_hf_repo_exists(tmp_path, monkeypatch):
+    args = SimpleNamespace(
+        stage="data", smoke=False, target_tokens=None, max_steps=None,
+        tokenizer_vocab=16384, data_dir=str(tmp_path / "data"), out_dir=None, sft_dir=None,
+        hf_repo="Jekoor/jekoor-80m-data-2b", hf_ckpt_repo=None, sft_repo=None,
+        resume=True, dry_run=True,
+    )
+    (tmp_path / "data").mkdir()
+    monkeypatch.setattr("src.orchestrator._repo_exists", lambda *a, **k: True)
+    plan = build_plan("data", args)
+    assert "--resume-data" in " ".join(plan["commands"][0])

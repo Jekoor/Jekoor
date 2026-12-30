@@ -37,10 +37,10 @@ the newest primary-source behavior wins; update the code/docs and report it.
   shards; columns are `dataset_name, subset_name, prompt_id, template_name,
   dataset_key, input, output`. SFT loader maps `input` to prompt and `output`
   to completion.
-- Current `Jekoor/jekoor-80m-data-2b` manifest: 198,656 train tokens (97 x
-  2048), 272,384 holdout tokens (133 x 2048), target 200,000, 1 shard. This is
-  the old smoke-scale bundle, not the 2B target. The 2B data build has not been
-  run.
+- The old `Jekoor/jekoor-80m-data-2b` bundle (198,656 train / 272,384 holdout
+  tokens, target 200k, 1 shard, no dedup index) was deleted on request. The
+  first data run auto-creates the same repo name with a fresh bundle. The 2B
+  data build has not been run.
 
 ## Resume and failures
 
@@ -57,7 +57,7 @@ the newest primary-source behavior wins; update the code/docs and report it.
 
 ## Test evidence
 
-- `pytest -q`: **23 passed** (pack/dedup/prepare/orchestrator/train grad-accum/resume,
+- `pytest -q`: **26 passed** (pack/dedup/prepare/orchestrator/train grad-accum/resume,
   README status simulation, stage isolation).
 - `python scripts/smoke_test.py`: tiny smoke 5->12 steps, loss ≈4.99 -> ≈4.32,
   BPB ≈1.59; full parameter count 79,842,048.
