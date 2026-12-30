@@ -6,7 +6,7 @@ name: kaggle-status
       kernel:
         description: "Kernel slug (owner/name)"
         required: true
-        default: "aryaseptiananggara/jekoor-80m-batch"
+        default: "aryaseptiananggara/jekoor-batch"
 
 permissions:
   contents: read

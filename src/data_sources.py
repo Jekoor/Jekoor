@@ -8,35 +8,58 @@ def _text_from_obj(obj: dict) -> str:
             return v
     return ""
 
-def iter_fineweb2_hq(limit: int | None = None, config: str = "ind_Latn") -> Iterator[str]:
-    from datasets import load_dataset
-    ds = load_dataset("epfml/FineWeb2-HQ", config, split="train", streaming=True)
+def _parquet_files(repo: str, prefix: str) -> list[str]:
+    from huggingface_hub import HfApi
+    files = HfApi().list_repo_files(repo, repo_type="dataset")
+    return sorted(f for f in files if f.startswith(prefix) and f.endswith(".parquet"))
+
+
+def _iter_parquet(repo: str, prefix: str, columns: list[str], limit: int | None = None,
+                  filter_fn=None) -> Iterator[str]:
+    """Read parquet shards one at a time (avoids datasets streaming/GIL shutdown abort)."""
+    import os
+    import pyarrow.parquet as pq
+    from huggingface_hub import hf_hub_download
     n = 0
-    for row in ds:
-        t = row.get("text") or ""
-        if t:
-            yield t
-            n += 1
-            if limit and n >= limit:
-                return
+    for rel in _parquet_files(repo, prefix):
+        path = None
+        try:
+            path = hf_hub_download(repo, rel, repo_type="dataset")
+            pf = pq.ParquetFile(path)
+            cols = [c for c in columns if c in pf.schema_arrow.names]
+            if "text" not in cols:
+                continue
+            for batch in pf.iter_batches(batch_size=1000, columns=cols):
+                for row in batch.to_pylist():
+                    if filter_fn is not None and not filter_fn(row):
+                        continue
+                    t = row.get("text") or ""
+                    if t:
+                        yield t
+                        n += 1
+                        if limit and n >= limit:
+                            return
+        except Exception as e:
+            print(f"parquet {rel} failed: {e}", flush=True)
+        finally:
+            if path and os.path.exists(path):
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
+
+
+def iter_fineweb2_hq(limit: int | None = None, config: str = "ind_Latn") -> Iterator[str]:
+    return _iter_parquet("epfml/FineWeb2-HQ", f"{config}/", ["text"], limit)
+
 
 def iter_common_corpus(limit: int | None = None, allowed_licenses: set[str] | None = None) -> Iterator[str]:
-    from datasets import load_dataset
     allowed = allowed_licenses or {"cc0-1.0", "apache-2.0", "mit", "cc-by-4.0", "odc-by", "odc-by-1.0", "public-domain"}
-    ds = load_dataset("PleIAs/common_corpus", split="train", streaming=True)
-    n = 0
-    for row in ds:
+    def ok(row):
         lic = str(row.get("license") or "").lower()
-        if allowed_licenses is not None and lic not in allowed:
-            continue
-        if str(row.get("language") or "").lower() not in ("id", "ind", "indonesian", ""):
-            continue
-        t = row.get("text") or ""
-        if t:
-            yield t
-            n += 1
-            if limit and n >= limit:
-                return
+        lang = str(row.get("language") or "").lower()
+        return lic in allowed and lang in ("id", "ind", "indonesian", "")
+    return _iter_parquet("PleIAs/common_corpus", "common_corpus_", ["text", "license", "language"], limit, ok)
 
 def _download_map(url: str) -> list[str]:
     r = requests.get(url, timeout=60)

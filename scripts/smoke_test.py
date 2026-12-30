@@ -5,11 +5,11 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import numpy as np
 
 def main():
-    from jekoor_80m.tokenizer import train_tokenizer, export_fast_tokenizer, load_fast_tokenizer, vocab_size
-    from jekoor_80m.pack import TokenPacker
-    from jekoor_80m.hf_model import build_model, build_config, count_params
-    from jekoor_80m.train import train
-    from jekoor_80m.evaluate import evaluate_bpb
+    from src.tokenizer import train_tokenizer, export_fast_tokenizer, load_fast_tokenizer, vocab_size
+    from src.pack import TokenPacker
+    from src.hf_model import build_model, build_config, count_params
+    from src.train import train
+    from src.evaluate import evaluate_bpb
 
     root = tempfile.mkdtemp(prefix="jekoor_ci_")
     try:

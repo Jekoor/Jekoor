@@ -1,6 +1,6 @@
 {
-  "id": "aryaseptiananggara/jekoor-80m-batch",
-  "title": "jekoor-80m-batch",
+  "id": "aryaseptiananggara/jekoor-batch",
+  "title": "jekoor-batch",
   "code_file": "run.py",
   "language": "python",
   "kernel_type": "script",

@@ -1,19 +1,51 @@
 #!/usr/bin/env python3
-import argparse, json, os, sys, time, hashlib
+import argparse, json, os, sys, time
 from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from jekoor_80m.text import normalize_text
-from jekoor_80m.filters import filter_iter, passes_filters
-from jekoor_80m.dedup import dedupe_texts
-from jekoor_80m.tokenizer import train_tokenizer
-from jekoor_80m.pack import TokenPacker
-from jekoor_80m import data_sources as ds
+from src.text import normalize_text
+from src.filters import filter_iter, passes_filters
+from src.dedup import dedupe_texts
+from src.tokenizer import train_tokenizer, export_fast_tokenizer
+from src.pack import TokenPacker
+from src import data_sources as ds
+
+
+def _hf_token(args):
+    if getattr(args, "hf_token", None):
+        return args.hf_token
+    tok = os.environ.get("HF_TOKEN")
+    if tok:
+        return tok
+    try:
+        from src.creds import load_kaggle_hf_token
+        return load_kaggle_hf_token()
+    except Exception:
+        return None
+
+
+def _upload(repo, local_dir, token, patterns, message):
+    from huggingface_hub import HfApi
+    api = HfApi(token=token)
+    api.create_repo(repo_id=repo, repo_type="dataset", exist_ok=True)
+    api.upload_folder(folder_path=local_dir, repo_id=repo, repo_type="dataset",
+                     commit_message=message, allow_patterns=patterns)
+
+
+def _restore(repo, local_dir, token):
+    from huggingface_hub import snapshot_download
+    snapshot_download(repo_id=repo, repo_type="dataset", local_dir=local_dir,
+                     allow_patterns=["manifest.json", "shards.jsonl", "tokenizer/**", "train/**", "holdout/**"],
+                     token=token)
+
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--out-dir", default="/kaggle/working/jekoor80m/data")
-    ap.add_argument("--tokenizer-dir", default="/kaggle/working/jekoor80m/tokenizer")
+    ap.add_argument("--out-dir", default="/kaggle/working/outputs/data")
+    ap.add_argument("--tokenizer-dir", default="/kaggle/working/outputs/data/tokenizer")
+    ap.add_argument("--hf-repo", default=None)
+    ap.add_argument("--hf-token", default=None)
+    ap.add_argument("--upload-every-source", action="store_true")
     ap.add_argument("--target-tokens", type=int, default=2_000_000_000)
     ap.add_argument("--max-docs", type=int, default=2_000_000)
     ap.add_argument("--seq-len", type=int, default=2048)
@@ -26,17 +58,22 @@ def main():
     args = ap.parse_args()
     os.makedirs(args.out_dir, exist_ok=True)
     os.makedirs(args.tokenizer_dir, exist_ok=True)
+    token = _hf_token(args)
+    if args.hf_repo and args.resume_data:
+        print("restoring dataset manifest/shards/tokenizer from", args.hf_repo, flush=True)
+        _restore(args.hf_repo, args.out_dir, token)
 
     tokenizer_path = os.path.join(args.tokenizer_dir, "tokenizer.json")
+    tokenizer_texts = []
     if args.skip_tokenizer and os.path.exists(tokenizer_path):
         print("reusing tokenizer at", args.tokenizer_dir, flush=True)
     else:
         print("collecting tokenizer sample...", flush=True)
-        tokenizer_texts = []
     try:
         for i, t in enumerate(ds.iter_fineweb2_hq(args.tokenizer_sample_docs)):
             tokenizer_texts.append(normalize_text(t))
-            if len(tokenizer_texts) >= args.tokenizer_sample_docs: break
+            if len(tokenizer_texts) >= args.tokenizer_sample_docs:
+                break
     except Exception as e:
         print("fineweb2 tokenizer sample failed:", e, flush=True)
     try:
@@ -48,19 +85,23 @@ def main():
         if not tokenizer_texts:
             tokenizer_texts = ["Ini adalah contoh teks bahasa Indonesia untuk pelatihan tokenizer." * 10]
         train_tokenizer(tokenizer_texts, vocab_size=args.vocab_size, out_dir=args.tokenizer_dir)
-    try:
-        from jekoor_80m.tokenizer import export_fast_tokenizer
-        export_fast_tokenizer(os.path.join(args.tokenizer_dir, "tokenizer.json"), args.tokenizer_dir)
-    except Exception as e:
-        print("fast tokenizer export failed:", e, flush=True)
+    export_fast_tokenizer(os.path.join(args.tokenizer_dir, "tokenizer.json"), args.tokenizer_dir)
     print("tokenizer saved to", args.tokenizer_dir, flush=True)
+
+    upload_patterns = ["tokenizer/**", "train/**", "holdout/**", "shards.jsonl", "manifest.json"]
+    if args.hf_repo:
+        try:
+            _upload(args.hf_repo, args.tokenizer_dir, token, ["tokenizer/**"], "tokenizer")
+        except Exception as e:
+            print("initial tokenizer upload failed:", e, flush=True)
 
     shards_path = os.path.join(args.out_dir, "shards.jsonl")
     packer = TokenPacker(os.path.join(args.tokenizer_dir, "tokenizer.json"), args.seq_len, os.path.join(args.out_dir, "train"),
                         manifest_path=shards_path, resume=bool(args.resume_data))
     manifest = {"seed": args.seed, "target_tokens": args.target_tokens, "seq_len": args.seq_len,
                "sources": {}, "filters": {"dropped_pii": 0, "dropped_toxic": 0, "dropped_quality": 0, "dropped_duplicate": 0},
-               "shards_manifest": shards_path, "resumed": bool(args.resume_data)}
+               "shards_manifest": shards_path, "resumed": bool(args.resume_data),
+               "hf_repo": args.hf_repo}
     if args.resume_data and os.path.exists(os.path.join(args.out_dir, "manifest.json")):
         old = json.load(open(os.path.join(args.out_dir, "manifest.json"), encoding="utf-8"))
         manifest["sources"] = old.get("sources", {})
@@ -86,14 +127,20 @@ def main():
                     continue
                 texts += 1
                 for d in dedupe_texts([normalize_text(t)], threshold=0.75, num_perm=128, ngram=5):
-                    packer.add(d)
-                    seen_tokens += len(d)
+                    seen_tokens += packer.add(d)
                     if seen_tokens >= args.target_tokens:
+                        manifest["sources"][name] = {"docs": docs, "texts": texts}
                         return
         except Exception as e:
             print(f"{name} iterator failed: {e}", flush=True)
         manifest["sources"][name] = {"docs": docs, "texts": texts}
         print(f"{name}: docs={docs} texts={texts} tokens={seen_tokens} elapsed={time.time()-start:.0f}s", flush=True)
+        if args.hf_repo and args.upload_every_source:
+            try:
+                _upload(args.hf_repo, args.out_dir, token, ["tokenizer/**", "train/**", "shards.jsonl"],
+                        f"data update after {name} ({seen_tokens} tokens)")
+            except Exception as e:
+                print(f"periodic upload after {name} failed:", e, flush=True)
 
     # source order: FineWeb2-HQ, Common Corpus, HPLT, Wikidata
     add_source("fineweb2_hq", lambda limit: ds.iter_fineweb2_hq(limit))
@@ -120,6 +167,11 @@ def main():
     with open(os.path.join(args.out_dir, "manifest.json"), "w", encoding="utf-8") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=2)
     print(json.dumps(manifest, ensure_ascii=False, indent=2)[:4000], flush=True)
+
+    if args.hf_repo:
+        print("uploading final dataset shards/manifest/tokenizer to", args.hf_repo, flush=True)
+        _upload(args.hf_repo, args.out_dir, token, upload_patterns, "final dataset + manifest + tokenizer")
+
 
 if __name__ == "__main__":
     main()

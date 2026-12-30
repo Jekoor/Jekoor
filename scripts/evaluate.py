@@ -2,7 +2,7 @@
 import argparse, json, os, sys, torch, glob
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from transformers import AutoTokenizer, AutoConfig, AutoModelForCausalLM
-from jekoor_80m.evaluate import evaluate_bpb, cloze_accuracy, generation_samples
+from src.evaluate import evaluate_bpb, cloze_accuracy, generation_samples
 
 def main():
     ap = argparse.ArgumentParser()
@@ -14,14 +14,14 @@ def main():
     args = ap.parse_args()
     tok_path = args.tokenizer or args.model
     tok = AutoTokenizer.from_pretrained(tok_path, use_fast=True)
-    from jekoor_80m.tokenizer import vocab_size as _vs
+    from src.tokenizer import vocab_size as _vs
     _vocab = _vs(tok)
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token
     try:
         model = AutoModelForCausalLM.from_pretrained(args.model, torch_dtype=torch.float16 if torch.cuda.is_available() else torch.float32)
     except Exception:
-        from jekoor_80m.hf_model import build_model
+        from src.hf_model import build_model
         cfg = AutoConfig.from_pretrained(args.model).to_dict() if os.path.exists(os.path.join(args.model, "config.json")) else None
         if cfg is None:
             cfg = {"vocab_size": _vocab, "hidden_size": 768, "intermediate_size": 1408,
