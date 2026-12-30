@@ -49,8 +49,9 @@ def _data_cmd(stage: str, args, cfg: dict, data_dir: str, resume_data: bool) -> 
         "--vocab-size", str(args.tokenizer_vocab or data_cfg.get("vocab_size", 16384)),
         "--tokenizer-sample-docs", str(data_cfg.get("tokenizer_sample_docs", 2000)),
     ]
-    if data_cfg.get("hf_repo"):
-        cmd += ["--hf-repo", data_cfg["hf_repo"]]
+    hf_repo = getattr(args, "hf_repo", None) or data_cfg.get("hf_repo")
+    if hf_repo:
+        cmd += ["--hf-repo", hf_repo]
     if getattr(args, "upload_every_source", False) or data_cfg.get("upload_every_source", False):
         cmd += ["--upload-every-source"]
     if resume_data:
