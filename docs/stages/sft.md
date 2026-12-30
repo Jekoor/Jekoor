@@ -32,5 +32,4 @@ python scripts/run_kaggle.py --stage sft --resume
 
 <!-- jekoor:status:start -->
 - status: not run
-- evidence: Cendol config/code
 <!-- jekoor:status:end -->

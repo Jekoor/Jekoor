@@ -57,13 +57,37 @@ the newest primary-source behavior wins; update the code/docs and report it.
 
 ## Test evidence
 
-- `pytest -q`: **11 passed** (pack/dedup/prepare/orchestrator/train grad-accum/resume,
+- `pytest -q`: **23 passed** (pack/dedup/prepare/orchestrator/train grad-accum/resume,
   README status simulation, stage isolation).
 - `python scripts/smoke_test.py`: tiny smoke 5->12 steps, loss ≈4.99 -> ≈4.32,
-  BPB ≈1.90; full parameter count 79,842,048.
+  BPB ≈1.59; full parameter count 79,842,048.
 - `scripts/run_kaggle.py --stage {data,smoke,train-2b,sft,eval} --dry-run`
   returns one isolated command list per stage. Smoke uses only
   `jekoor-80m-smoke-*` repos; data/train-2b/sft/eval use production targets.
+
+## Verified audit fixes
+
+- Orchestrator now writes the modified payload (top-level `model`, `train`
+  overrides) to the temp training config; previously only the original `cfg`
+  was written, so `src/train.py` crashed with `KeyError: 'model'` and CLI
+  `--max-steps/--target-tokens` were silently ignored.
+- `kaggle-batch.yml` exports `KERNEL_NAME` before the Python block; previously
+  it was a shell-only variable and `os.environ["KERNEL_NAME"]` raised
+  `KeyError`.
+- `src/train.py` determines the resume offset before preparation, builds one
+  `accelerator.prepare(model, optimizer, sched, dl)` call, and only then calls
+  `accelerator.load_state`; `max_steps=-1` is treated as 0/unbounded instead of
+  truthy (old code stopped after one step).
+- `_repo_exists(..., repo_type="model")` is used for checkpoint repos; the
+  old default dataset type made HF auto-resume never fire.
+- Tokenizer uses `ByteLevel` pre-tokenizer/decoder (round-trips spaces), and
+  `TokenPacker` avoids duplicating the post-processor `<eos>`, retains the
+  remainder in `_flush`, and writes complete sequences without dropping
+  in-progress tokens.
+- Wikidata SPARQL selects `?p31Label` etc. and verbalizes localized labels,
+  falling back to URIs only when a label is missing.
+- `evaluate_bpb` multiplies the shifted LM loss by `N-1`; `cloze_accuracy`
+  skips length 20 instead of calling `torch.randint(10, 10)`.
 
 ## License / third party
 

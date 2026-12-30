@@ -35,5 +35,4 @@ python scripts/run_kaggle.py --stage train-2b --resume
 
 <!-- jekoor:status:start -->
 - status: not run
-- evidence: full config/tested loop
 <!-- jekoor:status:end -->

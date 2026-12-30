@@ -94,6 +94,7 @@ jobs:
             eval) KERNEL_NAME="jekoor-eval" ;;
             *) echo "unknown stage: ${STAGE}" >&2; exit 1 ;;
           esac
+          export KERNEL_NAME
           if [ -z "${OWNER:-}" ]; then
             echo "KAGGLE_USERNAME secret belum diset." >&2
             exit 1

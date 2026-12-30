@@ -43,3 +43,11 @@ def test_train_grad_accum_resume(tmp_path):
     train(cfg2, str(tmp_path / "train"), str(out), max_tokens=10**9, resume=True, tokenizer_dir=str(tok))
     p2 = json.loads((out / "progress.json").read_text())
     assert p2["step"] == 5
+
+def test_train_max_steps_minus_one_is_unbounded_not_immediate_stop(tmp_path):
+    tok = _make_dataset(tmp_path)
+    out = tmp_path / "out"
+    cfg = _config(tmp_path, max_steps=-1)
+    train(cfg, str(tmp_path / "train"), str(out), max_tokens=1000, resume=False, tokenizer_dir=str(tok))
+    p = json.loads((out / "progress.json").read_text())
+    assert p["step"] > 1, p["step"]
