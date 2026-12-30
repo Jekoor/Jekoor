@@ -60,6 +60,17 @@ jobs:
           printf '%s' "${{ inputs.stage }}" > kaggle/stage.txt
           printf '%s' "${{ inputs.resume }}" > kaggle/resume.txt
           printf '%s' "${{ inputs.extra_args }}" > kaggle/extra_args.txt
+      - name: Set kernel run config
+        env:
+          STAGE: ${{ inputs.stage }}
+          RESUME: ${{ inputs.resume }}
+          EXTRA_ARGS: ${{ inputs.extra_args }}
+        run: |
+          python scripts/set_kernel_run_config.py \
+            --file kaggle/run.py \
+            --stage "$STAGE" \
+            --resume "$RESUME" \
+            --extra "$EXTRA_ARGS"
       - name: Set GPU mode in kernel metadata
         run: |
           python - <<'PY'
