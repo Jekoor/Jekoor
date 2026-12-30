@@ -1,0 +1,26 @@
+data:
+  target_tokens: 2000000000
+  max_docs: 2000000
+  seq_len: 2048
+  holdout_tokens: 20000000
+  sources:
+    fineweb2_hq:
+      dataset: epfml/FineWeb2-HQ
+      config: ind_Latn
+      weight: 0.55
+    hplt3:
+      dataset: HPLT/HPLT3.0
+      map_url: https://data.hplt-project.org/three/sorted/ind_Latn.map
+      weight: 0.15
+    common_corpus:
+      dataset: PleIAs/common_corpus
+      weight: 0.25
+    wikidata:
+      weight: 0.05
+  min_docs: 1000
+  max_docs_per_source: 200000
+  dedup:
+    enabled: true
+    num_perm: 128
+    threshold: 0.75
+    ngram: 5

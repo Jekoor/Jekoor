@@ -1,0 +1,13 @@
+sft:
+  base_model: jekoor-80m-base-2b
+  output_dir: /kaggle/working/jekoor80m-sft
+  hf_repo: jekoor-80m-sft-2b
+  max_samples: 20000
+  max_seq_len: 1024
+  epochs: 1
+  lr: 0.00005
+  batch_size: 4
+  grad_accum: 4
+  warmup_ratio: 0.03
+  weight_decay: 0.01
+  fp16: true

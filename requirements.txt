@@ -1,0 +1,11 @@
+torch>=2.4
+datasets>=2.20
+tokenizers>=0.20
+accelerate>=1.0
+numpy>=1.26
+pyyaml>=6.0
+requests>=2.31
+datasketch>=1.6
+tqdm>=4.66
+safetensors>=0.4
+langdetect>=1.0.9

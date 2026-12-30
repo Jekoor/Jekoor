@@ -11,7 +11,7 @@ Target tahap 1: **2 miliar token**. Tahap berikutnya: 4B → 6B → 8B, dengan g
 - Model **base dulu**, baru **SFT** di tonggak 2B/4B/6B/8B.
 - Sumber inti (4): FineWeb2-HQ, HPLT v3.0, Common Corpus, Wikidata Dumps.
 - Target tahap 1: **2B token** (setelah filter/dedup/tokenisasi).
-- Model: ~80M parameter (rencana 768/12/10/1792, ±82M).
+- Model: 102,451,968 parameter terikat (rencana 768/12/12/1792; tanpa tied ≈127,027,968).
 - **Vocab: kandidat 16k / 32k / 64k (48k opsional). 32k kandidat utama; final setelah benchmark 100–200M token, lalu 2B untuk dua teratas.**
 - Repo kode: `Jekoor/Jekoor` (stub, diisi proyek ini). Artefak data/model di Hugging Face.
 - Recipe training **belum dikunci**; ditentukan setelah smoke test + probe.
@@ -26,7 +26,7 @@ Target tahap 1: **2 miliar token**. Tahap berikutnya: 4B → 6B → 8B, dengan g
 | Vocab | kandidat 16k / 32k / 64k (48k opsional); 32k utama; final setelah benchmark |
 | Seq len / packing | 2048, packing tanpa padding |
 | Embedding | bobot output di-tie |
-| Perkiraan parameter | ±82M dengan asumsi vocab; berubah jika V berubah (embedding ≈ V × 768) |
+| Parameter eksak | **102.451.968** (tied embeddings); **127.027.968** bila tidak terikat. Vocab 32k, d=768, 12 layer, 12 head (64 dim/head), FFN 1792 SwiGLU, RoPE, RMSNorm, seq 2048. |
 | Presisi | **fp16** (T4 tidak punya bf16 native) |
 
 Catatan: jumlah eksak harus diukur dengan bantuan konfigurasi model yang ada; jangan anggap 82M sebagai harga final.
@@ -36,7 +36,7 @@ Catatan: jumlah eksak harus diukur dengan bantuan konfigurasi model yang ada; ja
 | Sumber | Peran | Volume yang diketahui | Lisensi | Kewajiban/filter |
 |---|---|---|---|---|
 | **FineWeb2-HQ** (`ind_Latn`) | teks web berkualitas tinggi, primer | 8.911.149 dokumen / 133,6 GB parquet | ODC-By 1.0 + terms Common Crawl | dedupe, filter bahasa/PII; dokumentasikan versi |
-| **HPLT v3.0** (bin/batch kualitas tinggi) | teks web terfilter, sekunder/primer | 256,15 GB (~176,11 juta dokumen); 142,1 miliar token (tokenizer Gemma-3) | CC0-1.0 (kartu `ind_Latn`) | tag `ind_Latn` terverifikasi; bin WDS 10–8 dulu, perluas ke 7 bila perlu; gunakan metadata Turku register label + MinHash cluster size; dedupe |
+| **HPLT v3.0** (bin/batch kualitas tinggi) | teks web terfilter, sekunder/primer | 256,15 GB (~176,11 juta dokumen); 142,1 miliar token (tokenizer Gemma-3) | CC0-1.0 (kartu `ind_Latn`) | **bukan di-host HF** (kartu HF kosong); unduh dari `data.hplt-project.org/three/sorted/ind_Latn.map`; bin 10–8 dulu, 7 bila perlu; metadata Turku register + MinHash cluster size; dedupe |
 | **Common Corpus** (filtri bahasa Indonesia + lisensi permisif) | data terbuka luas, termasuk verbalisasi Wikidata | 1.023.361 dokumen / 1,66 miliar kata / **4,38 miliar token** | lisensi per dokumen (PD, CC0, MIT, Apache, CC BY, dll.) | filter `license` ke permisif; **kecualikan CC BY-SA** jika ingin bebas share-alike |
 | **Wikidata Dumps** | fakta terstruktur → teks/Q&A | belum dihitung | CC0 untuk data terstruktur (main/Property/Lexeme/EntitySchema) | hanya namespace terstruktur; namespace lain CC BY-SA; verbalisasi + dedupe |
 
@@ -98,7 +98,7 @@ Porsi ini **usulan**, bukan hasil ukur. Sesuaikan setelah probe kualitas dan kur
 - **Indo-Instruct-v1**: 488.910 contoh single-turn; **CC BY 4.0**; format `messages`; sebagian masih ada ketidaksempurnaan.
 - **Aya Collection**: multibahasa; **Apache-2.0**; cek cakupan Indonesia.
 - **Indonesian Conversation**: 1K–10K baris; **MIT**; kecil, untuk nada percakapan.
-- Hindari NusaDialogue (CC BY-SA 4.0) dan banyak dataset NusaCrowd NC/SA.
+- Indo-Instruct-v1 tidak ditemukan di HF dengan nama tersebut; gunakan Cendol/Aya sebagai inti, dan dokumentasikan kegagalan akses. Hindari NusaDialogue (CC BY-SA 4.0) dan banyak dataset NusaCrowd NC/SA.
 - Verifikasi lisensi per revision/file. Untuk 82M, kurasi/dedup/quality-filter dulu; 50M instruksi utuh tidak langsung dipakai.
 
 ## 6. SFT di tonggak
