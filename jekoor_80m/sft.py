@@ -6,7 +6,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 from trl import SFTTrainer, SFTConfig
 
 
-def load_sft_rows(max_samples=2000):
+def load_sft_rows(max_samples=2000, tokenizer=None, max_seq_len=1024):
     from datasets import load_dataset
     rows = []
     try:
@@ -17,7 +17,17 @@ def load_sft_rows(max_samples=2000):
             output = r.get("output") or ""
             if not output:
                 continue
-            rows.append({"prompt": (instruction + "\n" + inp).strip(), "completion": output.strip()})
+            prompt = (instruction + "\n" + inp).strip()
+            if tokenizer is not None:
+                comp_ids = tokenizer(output, add_special_tokens=False).input_ids
+                budget = max_seq_len - len(comp_ids) - 8
+                if budget < 16:
+                    continue
+                prompt_ids = tokenizer(prompt, add_special_tokens=False).input_ids
+                if len(prompt_ids) > budget:
+                    prompt_ids = prompt_ids[:budget]
+                    prompt = tokenizer.decode(prompt_ids, skip_special_tokens=False)
+            rows.append({"prompt": prompt, "completion": output.strip()})
             if len(rows) >= max_samples:
                 break
     except Exception as e:
@@ -34,7 +44,7 @@ def sft(config, base_model, output_dir, hf_repo=None, max_samples=2000, max_step
     _vocab = _vs(tok)
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token
-    rows = load_sft_rows(max_samples)
+    rows = load_sft_rows(max_samples, tokenizer=tok, max_seq_len=int(cfg.get("max_seq_len", 1024)))
     ds = Dataset.from_list(rows)
     model = AutoModelForCausalLM.from_pretrained(
         base_model, torch_dtype=torch.float16 if torch.cuda.is_available() else torch.float32,
