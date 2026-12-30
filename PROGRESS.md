@@ -70,3 +70,27 @@
   artifacts and verified absent. The old `Jekoor/jekoor-80m-data-2b` bundle was
   then deleted on request; the first data run auto-creates the same repo name.
   Full 2B/SFT/eval were not run and no fake production models were created.
+
+
+## 2026-12-30 — Quota mixing / spillover / same-path resume (current)
+
+- Added `src/mixing.py` (largest-remainder quotas, actual-source lookup,
+  spillover plan with exhausted-source exclusion) and `src/mixed_sampler.py`
+  (contiguous source groups from `shards.jsonl`, deterministic weighted fair
+  queue, exact `start` skip for resume).
+- `scripts/prepare_data.py` now uses per-source quotas and spillover; preserves
+  old shards/records, skips sources with `actual_tokens >= quota`, records
+  `quota`/`actual_tokens`/`overflow_tokens`/`actual_shares`, flushes/uploads
+  every `--chunk-tokens`, and migrates a missing dedup index with a fresh index
+  instead of failing. `--weights`, `--fill-shortfall`, and `--chunk-tokens`
+  are exposed (orchestrator/`run_kaggle.py` forward config/CLI).
+- `src/pack.py` tags shards with `source`, flushes per source, and returns the
+  true added token count (including EOS); `src/train.py` uses the weighted
+  sampler at `start_step * batch_size * grad_accum`.
+- Wikidata SPARQL retries 500/429/5xx with exponential backoff before treating
+  a page as exhausted; spillover handles residual shortfall.
+- Tests: `pytest -q` -> **38 passed**, including quota 55/25/15/5 at 2B,
+  spillover from an exhausted source, old-manifest resume without dedup index,
+  sampler completeness/start-skip/DataLoader order, and source-tagged groups.
+  `scripts/smoke_test.py` still passes (tiny 98,624 params, BPB ≈1.57; full
+  79,842,048 params). Full 2B training/data build still not run.

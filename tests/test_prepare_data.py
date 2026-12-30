@@ -58,6 +58,10 @@ def test_prepare_data_dedups_and_manifests(monkeypatch, tmp_path):
     assert manifest["sources"]["fineweb2_hq"]["texts"] == 7  # one exact duplicate removed
     assert (data / "dedup" / "index.pkl").exists()
     assert (data / "data_card.md").exists()
+    assert sum(manifest["quotas"].values()) == 2000
+    assert abs(sum(manifest["actual_shares"].values()) - 1.0) < 1e-9
+    shard_records = [json.loads(line) for line in (data / "shards.jsonl").read_text().splitlines() if line.strip()]
+    assert shard_records and all("source" in rec for rec in shard_records)
 
 
 def test_prepare_data_resume_is_stable(monkeypatch, tmp_path):
@@ -78,3 +82,33 @@ def test_prepare_data_fails_when_sources_under_target(monkeypatch, tmp_path):
     monkeypatch.setattr(pd.ds, "iter_wikidata", lambda limit: iter(TEXTS[6:]))
     with pytest.raises(RuntimeError, match="source budget exhausted"):
         _run(tmp_path, allow=False)
+
+def test_prepare_resume_without_dedup_index_preserves_shards(monkeypatch, tmp_path):
+    monkeypatch.setattr(pd.ds, "iter_fineweb2_hq", lambda limit: iter(TEXTS[:limit]))
+    monkeypatch.setattr(pd.ds, "iter_common_corpus", lambda limit: iter(TEXTS[2:6]))
+    monkeypatch.setattr(pd.ds, "iter_hplt", lambda limit, max_shards=20: iter(TEXTS[4:8]))
+    monkeypatch.setattr(pd.ds, "iter_wikidata", lambda limit: iter(TEXTS[6:]))
+    _run(tmp_path)
+    data = tmp_path / "data"
+    first = json.loads((data / "manifest.json").read_text())
+    shard_count = len(list((data / "train").glob("*.npy")))
+    (data / "dedup" / "index.pkl").unlink()
+    _run(tmp_path, extra=("--resume-data",))
+    second = json.loads((data / "manifest.json").read_text())
+    assert len(list((data / "train").glob("*.npy"))) >= shard_count
+    assert second["tokens"] > 0
+    assert "quotas" in second and "actual_shares" in second
+
+def test_prepare_data_weights_cli_override(monkeypatch, tmp_path):
+    monkeypatch.setattr(pd.ds, "iter_fineweb2_hq", lambda limit: iter(TEXTS[:limit]))
+    monkeypatch.setattr(pd.ds, "iter_common_corpus", lambda limit: iter(TEXTS[2:6]))
+    monkeypatch.setattr(pd.ds, "iter_hplt", lambda limit, max_shards=20: iter(TEXTS[4:8]))
+    monkeypatch.setattr(pd.ds, "iter_wikidata", lambda limit: iter(TEXTS[6:]))
+    weights = {"fineweb2_hq": 0.8, "common_corpus": 0.2, "hplt3": 0.0, "wikidata": 0.0}
+    _run(tmp_path, extra=("--weights", json.dumps(weights)))
+    manifest = json.loads((tmp_path / "data/manifest.json").read_text())
+    assert manifest["quotas"]["fineweb2_hq"] == 1600
+    assert manifest["quotas"]["common_corpus"] == 400
+    assert manifest["quotas"]["hplt3"] == 0
+    assert manifest["quotas"]["wikidata"] == 0
+    assert sum(manifest["quotas"].values()) == 2000

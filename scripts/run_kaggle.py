@@ -37,6 +37,10 @@ def main():
     ap.add_argument("--resume", action="store_true", default=True)
     ap.add_argument("--no-resume", dest="resume", action="store_false")
     ap.add_argument("--upload-every-source", action="store_true")
+    ap.add_argument("--weights", default=None, help="JSON object of source token weights")
+    ap.add_argument("--fill-shortfall", dest="fill_shortfall", action="store_true", default=True)
+    ap.add_argument("--no-fill-shortfall", dest="fill_shortfall", action="store_false")
+    ap.add_argument("--chunk-tokens", type=int, default=None)
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
     args.python = sys.executable

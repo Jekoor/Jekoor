@@ -15,6 +15,7 @@ class TokenPacker:
         self.shard_tokens = 0
         self.paths = []
         self.manifest_path = manifest_path
+        self.current_source = None
         if resume and manifest_path and os.path.exists(manifest_path):
             last = None
             total = 0
@@ -46,27 +47,43 @@ class TokenPacker:
         self.paths.append(path)
         self.n_tokens += n
         if self.manifest_path:
+            rec = {"shard_idx": self.shard_idx, "path": path, "tokens": n,
+                   "seq_len": self.seq_len, "dtype": str(np.dtype(self.dtype)),
+                   "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+            if self.current_source is not None:
+                rec["source"] = self.current_source
             with open(self.manifest_path, "a", encoding="utf-8") as f:
-                f.write(json.dumps({"shard_idx": self.shard_idx, "path": path, "tokens": n,
-                                   "seq_len": self.seq_len, "dtype": str(np.dtype(self.dtype)),
-                                   "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}) + "\n")
+                f.write(json.dumps(rec) + "\n")
         self.shard_tokens += n
         self.shard_idx += 1
         self.buf = remainder.tolist()
 
+    def set_source(self, source: str | None):
+        """Flush any buffered tokens under the previous source tag."""
+        if source == self.current_source:
+            return
+        if self.buf:
+            self._flush()
+        self.current_source = source
+
+    def flush(self):
+        self._flush()
+
     def add(self, text: str):
         ids = self.tok.encode(text).ids
         if not ids:
-            return
+            return 0
         eos_id = self.tok.token_to_id("<eos>")
         # TemplateProcessing already appends <eos>; append only when the
         # tokenizer does not (avoids <eos><eos> while staying compatible).
+        n = len(ids)
         if eos_id is not None and ids[-1] != eos_id:
             ids.append(eos_id)
+            n += 1
         self.buf.extend(ids)
         if len(self.buf) >= self.seq_len * 200:
             self._flush()
-        return len(ids)
+        return n
 
     def add_many(self, texts: Iterable[str]):
         for t in texts:

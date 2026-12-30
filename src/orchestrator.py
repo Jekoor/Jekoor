@@ -5,6 +5,7 @@ able to silently touch another stage's HF repo, local output, or kernel slug.
 """
 from __future__ import annotations
 
+import json
 import os
 import sys
 import tempfile
@@ -52,6 +53,21 @@ def _data_cmd(stage: str, args, cfg: dict, data_dir: str, resume_data: bool) -> 
     hf_repo = getattr(args, "hf_repo", None) or data_cfg.get("hf_repo")
     if hf_repo:
         cmd += ["--hf-repo", hf_repo]
+    weights = getattr(args, "weights", None) or data_cfg.get("weights")
+    if weights:
+        if isinstance(weights, str):
+            try:
+                weights = json.loads(weights)
+            except Exception as e:
+                raise ValueError(f"--weights must be valid JSON: {e}") from e
+        cmd += ["--weights", json.dumps(weights, separators=(",", ":"), sort_keys=True)]
+    fill = getattr(args, "fill_shortfall", None)
+    if fill is None:
+        fill = bool(data_cfg.get("fill_shortfall", True))
+    cmd += ["--fill-shortfall" if fill else "--no-fill-shortfall"]
+    chunk = getattr(args, "chunk_tokens", None) or data_cfg.get("chunk_tokens")
+    if chunk:
+        cmd += ["--chunk-tokens", str(int(chunk))]
     if getattr(args, "upload_every_source", False) or data_cfg.get("upload_every_source", False):
         cmd += ["--upload-every-source"]
     if resume_data:

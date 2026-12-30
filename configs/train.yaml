@@ -16,6 +16,7 @@ train:
   hf_ckpt_repo: Jekoor/jekoor-80m-checkpoints
   max_tokens: 2000000000
   max_steps: -1
+  data_seed: 42
   batch_size: 4
   grad_accum: 2
   lr: 0.0003
