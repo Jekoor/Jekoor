@@ -36,12 +36,12 @@ def main():
         args.target_tokens = 200_000
         args.max_steps = 20
         args.tokenizer_vocab = 16384
-    env = os.environ.copy()
     try:
         from src.creds import load_kaggle_hf_token
         load_kaggle_hf_token()
     except Exception as e:
         print("creds loader unavailable:", e, flush=True)
+    env = os.environ.copy()
 
     data_cfg = yaml.safe_load(open(os.path.join(ROOT, "configs/data.yaml")))["data"]
     train_cfg = yaml.safe_load(open(os.path.join(ROOT, "configs/train.yaml")))["train"]
