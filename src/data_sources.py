@@ -71,6 +71,7 @@ def iter_hplt(limit: int | None = None, max_shards: int = 20) -> Iterator[str]:
     import zstandard as zstd
     map_url = "https://data.hplt-project.org/three/sorted/ind_Latn.map"
     urls = _download_map(map_url)[:max_shards]
+    yielded = 0
     for url in urls:
         try:
             r = requests.get(url, timeout=120)
@@ -83,15 +84,15 @@ def iter_hplt(limit: int | None = None, max_shards: int = 20) -> Iterator[str]:
                         t = _text_from_obj(obj)
                         if t:
                             yield t
+                            yielded += 1
                     except Exception:
                         continue
-                    if limit:
-                        # crude per-shard limit handled by caller
-                        pass
+                    if limit and yielded >= limit:
+                        return
         except Exception as e:
             print("HPLT shard failed:", url, e)
-        if limit:
-            break
+        if limit and yielded >= limit:
+            return
 
 def iter_wikidata(limit: int | None = None, max_entities: int = 50000) -> Iterator[str]:
     """Verbalize Wikidata entities with Indonesian labels and a small property set."""

@@ -110,5 +110,5 @@ def sft(config, base_model, output_dir, hf_repo=None, max_samples=2000, max_step
             api.upload_folder(folder_path=output_dir, repo_id=hf_repo, commit_message="SFT checkpoint",
                               allow_patterns=["*.json", "*.safetensors", "*.txt", "tokenizer*", "*.model"])
         except Exception as e:
-            print("HF upload failed:", e, flush=True)
+            raise RuntimeError(f"HF upload to {hf_repo} failed: {e}") from e
     print("SFT done", flush=True)

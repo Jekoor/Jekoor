@@ -1,2 +1,2 @@
-"""Jekoor pipeline package."""
-__all__ = []
+"""Jekoor core library.
+"""

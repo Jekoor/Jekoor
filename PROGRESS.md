@@ -43,3 +43,29 @@
 - PR #15 squash merge ke main `0a8716a`; CI hijau (2 jobs, ~50–59s). Rename/paths/data/SFT/workflow tersimpan; no old refs.
 - PR #19: target HF org `Jekoor` (`jekoor-80m-{data,base,sft-2b,checkpoints}`), creds `hf.env`, docs identitas.
 - Full 2B training + SFT + eval belum dijalankan; issue #8 tetap terbuka sebagai blokir kuota/waktu. Kaggle smoke v2/v3/v4 di-cancel oleh user; jangan double-run.
+
+## 2026-12-30 — M4 audit / hardening (current)
+
+- Re-audited configs/CLI/library behavior. Added explicit `configs/{data,smoke,train,sft,eval}.yaml`;
+  `configs/train.yaml` now points to the full 80M config, fp16, batch 4/accum 2, and
+  `src/train.py` uses accelerator gradient accumulation and prepared optimizer/scheduler.
+- Fixed `src/train.py`: resume now loads model weights (not only optimizer state), rebuilds
+  the sampler at the global offset instead of `skip_first_batches`, fails loudly when the
+  resume offset exceeds the dataset, and saves `latest` with model/optimizer/scheduler/RNG.
+  Fixed a hang when a resumed dataloader was exhausted (no more infinite loop).
+- Fixed `scripts/prepare_data.py`: dedup counts accepted texts only; holds dedup index and
+  holdout across resume; requires existing tokenizer on resume; refuses tokenizer changes on
+  packed shards; uploads dedup/data card; final upload is fail-loud.
+- Added `src/orchestrator.py`, `scripts/fetch_data.py`, `scripts/update_readme.py`, per-stage
+  configs, and `.github/workflows/update-readme.yml`. Smoke plans use only
+  `jekoor-80m-smoke-*` repos/outputs; data/train-2b/sft/eval use production targets.
+- `scripts/run_kaggle.py` now dispatches one stage only; dry-runs for all five stages were
+  inspected. Clean data runs do not pass `--resume-data/--skip-tokenizer`.
+- `pyproject.toml`, `LICENSE`, `docs/decisions.md`, `docs/stages/*.md`, and a refreshed
+  `README.md` were added. Root README uses managed status blocks; the workflow opens a PR
+  (no direct push to protected `main`).
+- Tests: `pytest -q` -> **11 passed**; `scripts/smoke_test.py` -> tiny 5->12 steps, loss
+  4.9789 -> 4.2927, BPB ≈1.90, params 98,624, full params 79,842,048.
+- `Jekoor/jekoor-80m-base-2b` and `Jekoor/jekoor-80m-checkpoints` were deleted smoke
+  artifacts and verified absent; `Jekoor/jekoor-80m-data-2b` remains. Full 2B/SFT/eval
+  were not run and no fake production models were created.

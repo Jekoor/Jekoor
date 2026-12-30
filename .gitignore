@@ -3,5 +3,13 @@ __pycache__/
 *.pyc
 /kaggle/working/
 .pytest_cache/
-
-*.log
+.ruff_cache/
+.mypy_cache/
+status.json
+*.egg-info/
+build/
+dist/
+outputs/
+.env
+*.env
+!*.env.example

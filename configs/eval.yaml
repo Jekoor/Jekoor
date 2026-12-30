@@ -1,0 +1,12 @@
+stage: eval
+mode: t4
+paths:
+  data: /kaggle/working/outputs/data
+  out: /kaggle/working/outputs/eval
+eval:
+  base_model: Jekoor/jekoor-80m-base-2b
+  data_repo: Jekoor/jekoor-80m-data-2b
+  data_dir: /kaggle/working/outputs/data
+  out: /kaggle/working/outputs/eval/eval.json
+  tokenizer_dir: /kaggle/working/outputs/data/tokenizer
+  max_batches: 20

@@ -1,4 +1,6 @@
 import hashlib
+import os
+import pickle
 from datasketch import MinHash, MinHashLSH
 
 def exact_hash(text: str) -> str:
@@ -28,3 +30,53 @@ def dedupe_texts(texts, threshold: float = 0.75, num_perm: int = 128, ngram: int
             continue
         lsh.insert(str(h), m)
         yield text
+
+
+class DedupIndex:
+    """Persistent exact + MinHash index for cross-source/incremental dedup.
+
+    The index is deliberately independent of the shard iterator so a resumed
+    data build does not forget duplicates seen in earlier sessions.
+    """
+
+    def __init__(self, threshold: float = 0.75, num_perm: int = 128, ngram: int = 5):
+        self.threshold = float(threshold)
+        self.num_perm = int(num_perm)
+        self.ngram = int(ngram)
+        self.exact = set()
+        self.lsh = MinHashLSH(threshold=self.threshold, num_perm=self.num_perm)
+
+    def add(self, text: str) -> bool:
+        """Return True when text is new, False on exact/near duplicate."""
+        h = exact_hash(text)
+        if h in self.exact:
+            return False
+        m = minhash(text, num_perm=self.num_perm, ngram=self.ngram)
+        if self.lsh.query(m):
+            return False
+        self.lsh.insert(h, m)
+        self.exact.add(h)
+        return True
+
+    def save(self, path: str) -> None:
+        path = os.fspath(path)
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "wb") as f:
+            pickle.dump({
+                "threshold": self.threshold,
+                "num_perm": self.num_perm,
+                "ngram": self.ngram,
+                "exact": self.exact,
+                "lsh": self.lsh,
+            }, f, protocol=pickle.HIGHEST_PROTOCOL)
+        os.replace(tmp, path)
+
+    @classmethod
+    def load(cls, path: str) -> "DedupIndex":
+        with open(path, "rb") as f:
+            data = pickle.load(f)
+        obj = cls(threshold=data["threshold"], num_perm=data["num_perm"], ngram=data["ngram"])
+        obj.exact = set(data["exact"])
+        obj.lsh = data["lsh"]
+        return obj

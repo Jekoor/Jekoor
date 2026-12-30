@@ -1,0 +1,57 @@
+name: update-readme
+
+on:
+  workflow_dispatch:
+    inputs:
+      status_json:
+        description: "JSON status blob; leave empty to mark all stages 'not run'"
+        required: false
+        default: ""
+        type: string
+  schedule:
+    - cron: "0 3 * * 1"  # Mondays 03:00 UTC; manual dispatch remains primary
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Write status blob
+        run: |
+          python - <<'PY'
+          import json, os
+          status = os.environ.get("STATUS_JSON", "").strip()
+          if status:
+              data = json.loads(status)
+          else:
+              data = {"stages": {}}
+          open("status.json", "w", encoding="utf-8").write(json.dumps(data, ensure_ascii=False, indent=2))
+          PY
+        env:
+          STATUS_JSON: ${{ inputs.status_json }}
+      - name: Update managed README blocks
+        run: python scripts/update_readme.py --status-json status.json
+      - name: Open/update pull request
+        uses: peter-evans/create-pull-request@v6
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          branch: automation/update-readme
+          delete-branch: false
+          title: "docs: update README status blocks"
+          body: |
+            Automated status update from `scripts/update_readme.py`.
+
+            - Manual prose outside `<!-- jekoor:status:start/end -->` is untouched.
+            - This PR is used instead of pushing to protected `main`.
+          add-paths: |
+            README.md
+            docs/stages/*.md
+          commit-message: "docs: update managed README status blocks"
