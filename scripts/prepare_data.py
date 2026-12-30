@@ -442,16 +442,23 @@ def main():
     if args.resume_data and os.path.exists(holdout_path) and old.get("holdout"):
         print("reusing existing holdout", flush=True)
         holdout_manifest = old["holdout"]
+        holdout_dropped_dup = int(old.get("holdout_dropped_dup", 0) or 0)
     else:
         holdout_packer = TokenPacker(tokenizer_path, args.seq_len, holdout_dir)
+        holdout_dropped_dup = 0
         try:
             for t in ds.iter_fineweb2_hq(200):
-                holdout_packer.add(normalize_text(t))
+                t = normalize_text(t)
+                if dedup.add(t):
+                    holdout_packer.add(t)
+                else:
+                    holdout_dropped_dup += 1
             holdout_manifest = holdout_packer.finish()
         except Exception as e:
             print("holdout failed:", e, flush=True)
             raise
     manifest["holdout"] = holdout_manifest
+    manifest["holdout_dropped_dup"] = holdout_dropped_dup
     manifest["tokens"] = final_train["tokens"]
     manifest["target_met"] = final_train["tokens"] >= args.target_tokens
     manifest["shard_count"] = len(packer.paths)
