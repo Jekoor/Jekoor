@@ -11,6 +11,14 @@ data:
   seq_len: 2048
   vocab_size: 16384
   tokenizer_sample_docs: 2000
+  # Smoke is a fast end-to-end CPU path, not the production 55/25/15/5 mix.
+  # The mix/spillover behaviour is covered by tests and the data stage.
+  weights:
+    fineweb2_hq: 1.0
+    common_corpus: 0.0
+    hplt3: 0.0
+    wikidata: 0.0
+  fill_shortfall: false
   dedup:
     enabled: true
     threshold: 0.75
