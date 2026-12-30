@@ -1,0 +1,17 @@
+[{"stream_name":"stdout","time":1.194950153,"data":"installing requirements...\n"}
+,{"stream_name":"stderr","time":2.124470058,"data":"ERROR: Could not open requirements file: [Errno 2] No such file or directory: 'requirements.txt'\n"}
+,{"stream_name":"stderr","time":2.188054309,"data":"Traceback (most recent call last):\n"}
+,{"stream_name":"stderr","time":2.188579028,"data":"  File \"/kaggle/src/script.py\", line 3, in \u003cmodule\u003e\n"}
+,{"stream_name":"stderr","time":2.188593594,"data":"    subprocess.run([sys.executable, \"-m\", \"pip\", \"install\", \"-q\", \"-r\", \"requirements.txt\"], check=True)\n"}
+,{"stream_name":"stderr","time":2.188598404,"data":"    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"}
+,{"stream_name":"stderr","time":2.188603073,"data":"  File \"/usr/lib/python3.13/subprocess.py\", line 578, in run\n"}
+,{"stream_name":"stderr","time":2.188612013,"data":"    raise CalledProcessError(retcode, process.args,\n"}
+,{"stream_name":"stderr","time":2.188617653,"data":"                             output=stdout, stderr=stderr)\n"}
+,{"stream_name":"stderr","time":2.188620551,"data":"subprocess.CalledProcessError: Command '['/usr/bin/python3', '-m', 'pip', 'install', '-q', '-r', 'requirements.txt']' returned non-zero exit status 1.\n"}
+,{"stream_name":"stderr","time":4.671733746,"data":"/usr/local/lib/python3.13/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":4.671758731,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":5.026165493,"data":"/usr/local/lib/python3.13/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":5.026188298,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":7.056668673,"data":"[NbConvertApp] Converting notebook __script__.ipynb to html\n"}
+,{"stream_name":"stderr","time":8.123559186,"data":"[NbConvertApp] Writing 275177 bytes to __results__.html\n"}
+]

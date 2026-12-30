@@ -41,6 +41,11 @@ def main():
     if not tokenizer_texts:
         tokenizer_texts = ["Ini adalah contoh teks bahasa Indonesia untuk pelatihan tokenizer." * 10]
     train_tokenizer(tokenizer_texts, vocab_size=args.vocab_size, out_dir=args.tokenizer_dir)
+    try:
+        from jekoor_80m.tokenizer import export_fast_tokenizer
+        export_fast_tokenizer(os.path.join(args.tokenizer_dir, "tokenizer.json"), args.tokenizer_dir)
+    except Exception as e:
+        print("fast tokenizer export failed:", e, flush=True)
     print("tokenizer saved to", args.tokenizer_dir, flush=True)
 
     packer = TokenPacker(os.path.join(args.tokenizer_dir, "tokenizer.json"), args.seq_len, os.path.join(args.out_dir, "train"))

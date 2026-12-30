@@ -1,6 +1,6 @@
 {
-  "id": "aryaseptiananggara/jekoor-smoke-pipeline",
-  "title": "Jekoor 80M smoke pipeline",
+  "id": "aryaseptiananggara/jekoor-smoke-pipeline-v2",
+  "title": "Jekoor 80M smoke pipeline v2",
   "code_file": "run.py",
   "language": "python",
   "kernel_type": "script",

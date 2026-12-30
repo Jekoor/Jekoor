@@ -21,3 +21,36 @@ def train_tokenizer(texts, vocab_size: int = 32000, out_dir: str = "tokenizer", 
 def load_tokenizer(path: str):
     from tokenizers import Tokenizer
     return Tokenizer.from_file(path)
+
+def export_fast_tokenizer(path: str, out_dir: str):
+    """Export tokenizers.Tokenizer to transformers PreTrainedTokenizerFast."""
+    os.makedirs(out_dir, exist_ok=True)
+    from transformers import PreTrainedTokenizerFast
+    tok = Tokenizer.from_file(path)
+    fast = PreTrainedTokenizerFast(
+        tokenizer_object=tok,
+        unk_token="<unk>", pad_token="<pad>", bos_token="<bos>", eos_token="<eos>",
+    )
+    # Transformers 5.x backends sometimes drop special-token metadata on save/load;
+    # restore explicitly (tokens exist in the BPE vocab).
+    fast.pad_token = "<pad>"
+    fast.eos_token = "<eos>"
+    fast.bos_token = "<bos>"
+    fast.unk_token = "<unk>"
+    fast.save_pretrained(out_dir)
+    return out_dir
+
+def load_fast_tokenizer(path: str):
+    from transformers import AutoTokenizer
+    return AutoTokenizer.from_pretrained(path, use_fast=True)
+
+def vocab_size(tok) -> int:
+    """Cross-version helper: get_vocab_size() / vocab_size / len(tok)."""
+    if hasattr(tok, "get_vocab_size"):
+        try:
+            return int(tok.get_vocab_size())
+        except Exception:
+            pass
+    if hasattr(tok, "vocab_size"):
+        return int(tok.vocab_size)
+    return len(tok)

@@ -11,7 +11,7 @@ Target tahap 1: **2 miliar token**. Tahap berikutnya: 4B → 6B → 8B, dengan g
 - Model **base dulu**, baru **SFT** di tonggak 2B/4B/6B/8B.
 - Sumber inti (4): FineWeb2-HQ, HPLT v3.0, Common Corpus, Wikidata Dumps.
 - Target tahap 1: **2B token** (setelah filter/dedup/tokenisasi).
-- Model: 102,451,968 parameter terikat (rencana 768/12/12/1792; tanpa tied ≈127,027,968).
+- Model: Llama HF (768/12/12/1408/vocab 16.384) = **79.842.048 parameter** terikat; tanpa tied ≈104.4M. Catatan: ini pengganti arsitektur custom 102,451,968; FFN 1408 dipilih untuk target ~80M.
 - **Vocab: kandidat 16k / 32k / 64k (48k opsional). 32k kandidat utama; final setelah benchmark 100–200M token, lalu 2B untuk dua teratas.**
 - Repo kode: `Jekoor/Jekoor` (stub, diisi proyek ini). Artefak data/model di Hugging Face.
 - Recipe training **belum dikunci**; ditentukan setelah smoke test + probe.
@@ -20,13 +20,13 @@ Target tahap 1: **2 miliar token**. Tahap berikutnya: 4B → 6B → 8B, dengan g
 
 | Item | Nilai |
 |---|---|
-| Arsitektur | decoder-only causal LM, gaya GPT-2/modern (RoPE, RMSNorm, SwiGLU) |
-| d_model / layer / head | 768 / 12 / 10 (64 dim per head) |
-| FFN | 1792 (SwiGLU) |
-| Vocab | kandidat 16k / 32k / 64k (48k opsional); 32k utama; final setelah benchmark |
+| Arsitektur | HF `LlamaConfig`/`LlamaForCausalLM`: RoPE, RMSNorm, SwiGLU, tied embeddings |
+| d_model / layer / head | 768 / 12 / 12 (64 dim per head) |
+| FFN | 1408 SwiGLU (target ~80M; 1792 menghasilkan ~90,5M) |
+| Vocab | 16.384 untuk full (kandidat 16k/32k/64k; final setelah benchmark) |
 | Seq len / packing | 2048, packing tanpa padding |
 | Embedding | bobot output di-tie |
-| Parameter eksak | **102.451.968** (tied embeddings); **127.027.968** bila tidak terikat. Vocab 32k, d=768, 12 layer, 12 head (64 dim/head), FFN 1792 SwiGLU, RoPE, RMSNorm, seq 2048. |
+| Parameter eksak | **79.842.048** (Llama, vocab 16.384, tied); FFN 1408. Vocab 32k/FFN 1792 akan lebih besar. |
 | Presisi | **fp16** (T4 tidak punya bf16 native) |
 
 Catatan: jumlah eksak harus diukur dengan bantuan konfigurasi model yang ada; jangan anggap 82M sebagai harga final.
@@ -177,3 +177,12 @@ Q1–Q3 terkunci; Q4 masih terbuka (porsi final setelah probe); Q5 terkunci. Rin
 **Q4 — porsi data & CC BY-SA.** Masih terbuka: porsi final setelah probe. Batas lisensi: kecualikan CC BY-SA/NC/tidak jelas. Kandidat porsi (A) 55/25/15/5; (B) 65/20/10/5; (C) 45/35/15/5; (D) 40/30/15/15. Gunakan metode pencampuran (RegMix/Data Mixing Laws/DoReMi/Aioli/Chameleon) dengan proxy pendek, 12–20 kombinasi, 3 seed, target BPB + downstream; validasi ulang di skala lebih besar. Jangan asumsi hasil proxy transfer otomatis ke 82M/2B.
 
 **Q5 — vocab (locked).** Kandidat: 16k, 32k, 64k (48k opsional). 32k kandidat utama (BabyLM, TinyLlama); 16k jika parameter backbone harus besar; 64k jika data/komputasi menopang dan fertility menurun signifikan. **Jangan pilih sekarang.** Benchmark 100–200M token dulu, lalu 2B untuk dua teratas. Prioritas metrik: BPB + tugas downstream + efisiensi (token/word, waktu, memori), bukan perplexity per token. Catat: sebagian bukti dari model 20M/42M/100M/1,1B dan beberapa preprint; ekstrapolasi ke 82M perlu konfirmasi; Indonesian belum diuji di semua studi.
+
+## 14. Refaktor stack (2026-12-30)
+
+- **Data:** `datatrove==0.11` dipasang dan dipakai untuk pipeline reader/filter/writer bila tersedia; fallback `datasets` streaming + `datasketch` untuk exact/MinHash bila datatrove gagal/OOM. Manifest per shard tetap.
+- **Tokenizer:** BPE Rust `tokenizers`, ekspor `PreTrainedTokenizerFast`; helper `vocab_size()` mendukung `get_vocab_size()/vocab_size/len(tok)`; SFT/eval memakai fast tokenizer.
+- **Pretraining:** `LlamaConfig`/`LlamaForCausalLM` (RoPE, RMSNorm, SwiGLU, tied) + `accelerate` DDP/fp16/accumulation/GradScaler/checkpoint/HF. Config full: 768/12/12/1408/vocab 16.384 = **79.842.048** parameter.
+- **SFT:** `trl.SFTTrainer` + `completion_only_loss=True`; fallback dummy dihapus dan dataset gagal -> `RuntimeError` keras.
+- **Eval:** BPB kustom (bits/byte) + cloze + generasi; `lm-eval` tersedia untuk suite downstream bila kompatibel.
+- **Dependensi:** `requirements.txt` lengkap (transformers, trl, datatrove, accelerate, datasets, tokenizers, safetensors, zstandard, lm-eval, dll.).
