@@ -67,10 +67,16 @@ def source_actual_tokens(manifest: dict, name: str) -> int:
             except (TypeError, ValueError):
                 pass
     if len(sources) == 1:
-        try:
-            return max(0, int(manifest.get("tokens", 0)))
-        except (TypeError, ValueError):
-            return 0
+        only = next(iter(sources))
+        # A legacy aggregate manifest has one total, not four source totals.
+        # Applying it to every source would make resume think all quotas are
+        # already met; only the single recorded source may use it.
+        if only == name:
+            try:
+                return max(0, int(manifest.get("tokens", 0)))
+            except (TypeError, ValueError):
+                return 0
+        return 0
     return 0
 
 

@@ -64,6 +64,8 @@ def test_spillover_moves_remaining_from_exhausted_source():
 def test_old_manifest_single_source_uses_manifest_total():
     manifest = {"tokens": 198_656, "sources": {"fineweb2_hq": {"docs": 256, "texts": 232}}}
     assert source_actual_tokens(manifest, "fineweb2_hq") == 198_656
+    # A legacy aggregate manifest must not leak its total into every source.
+    assert source_actual_tokens(manifest, "common_corpus") == 0
     # Multiple sources without token totals are unknown; reprocess with dedup.
     multi = {"tokens": 10, "sources": {"a": {}, "b": {}}}
     assert source_actual_tokens(multi, "a") == 0
