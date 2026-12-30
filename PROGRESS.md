@@ -29,7 +29,7 @@
 - Refaktor lengkap: HF Llama 79.842.048 param, accelerate fp16/accum, checkpoint penuh (optimizer/scheduler/GradScaler/RNG/progress), upload HF 30–45 menit atau 500M token, resume lokal/HF, prune.
 - TRL `SFTTrainer` + completion-only loss, checkpoint/resume, fail-loudly bila data kosong.
 - Data: `shards.jsonl` per shard, resume append, tokenizer reuse.
-- GitHub Actions: `ci.yml`, `kaggle-batch.yml` (manual dispatch), `kaggle-status.yml`; secret `KAGGLE_API_TOKEN` (token Kaggle `KGAT_`), plus `KAGGLE_USERNAME` bila perlu; creds HF dari `jekoor-creds`.
+- GitHub Actions: `ci.yml`, `kaggle-batch.yml` (manual dispatch), `kaggle-status.yml`; secret `KAGGLE_API_TOKEN` (token Kaggle `KGAT_`), plus `KAGGLE_USERNAME` bila perlu; creds HF dari `jekoor-creds`. `kaggle/run.py` mendownload repo publik ke `/kaggle/working/Jekoor` lalu menjalankan `scripts/run_kaggle.py`; workflow menulis stage/resume/extra ke konstanta run.py karena Kaggle hanya mengupload code_file.
 - PR #9 merged dengan CI hijau; `main` dilindungi (wajib `ci`, no force/delete). Issue #1–#7 closed.
 - Release `v0.1.0-smoke` dibuat (tag/Release) dengan metrik smoke dan catatan bahwa 2B belum dijalankan.
 - SFT TRL: fix truncasi prompt agar completion-only label tidak ter-drop; smoke lokal 8 row Cendol, 2 step CPU, `SFT done` (loss 9.619 model tiny); PR #12 merged, CI hijau.
