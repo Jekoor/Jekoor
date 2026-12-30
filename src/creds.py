@@ -47,8 +47,25 @@ def _token_from_env(raw: str) -> str | None:
     return None
 
 
-def load_kaggle_hf_token() -> str | None:
+def _candidate_paths():
+    seen = set()
     for path in HF_TOKEN_PATHS:
+        if path not in seen:
+            seen.add(path)
+            yield path
+    root = "/kaggle/input"
+    if os.path.isdir(root):
+        for dirpath, _dirnames, filenames in os.walk(root):
+            for name in filenames:
+                if name in ("hf.env", "hf.token", "hf_token"):
+                    path = os.path.join(dirpath, name)
+                    if path not in seen:
+                        seen.add(path)
+                        yield path
+
+
+def load_kaggle_hf_token() -> str | None:
+    for path in _candidate_paths():
         try:
             with open(path, "r", encoding="utf-8") as f:
                 raw = f.read()
