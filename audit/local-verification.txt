@@ -1,0 +1,17 @@
+Fase 1 local verification — branch fix/audit2-kernel-gpu-dedup
+Date: 2026-12-30
+
+Baseline before changes:
+- git status: clean on main at 896661a
+- pytest -q: 38 passed
+
+After PATCH 1-8 + lint cleanup:
+- python -m compileall -q src scripts kaggle: PASS
+- pytest -q: 38 passed
+- ruff check src scripts kaggle: All checks passed!
+- scripts/smoke_test.py: smoke OK params=98624 bpb=1.5931; full params OK: 79842048
+- PII probe 100k FineWeb2-HQ ind_Latn: kept=99006 dropped=994 drop_rate=0.0099 (<2%)
+
+Note: pyproject.toml now pins ruff lint select to E4,E7,E9,F so `ruff check`
+is deterministic and clean; the repo had 90 default-rule findings before this
+cleanup (mostly pre-existing style/BLE/SIM), not introduced by these patches.

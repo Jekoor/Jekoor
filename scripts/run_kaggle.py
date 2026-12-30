@@ -13,7 +13,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from src.orchestrator import build_plan
+from src.orchestrator import build_plan  # noqa: E402
 
 
 def run(cmd, env=None):

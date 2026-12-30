@@ -60,6 +60,7 @@ def test_prepare_data_dedups_and_manifests(monkeypatch, tmp_path):
     assert (data / "data_card.md").exists()
     assert sum(manifest["quotas"].values()) == 2000
     assert abs(sum(manifest["actual_shares"].values()) - 1.0) < 1e-9
+    assert "holdout_dropped_dup" in manifest
     shard_records = [json.loads(line) for line in (data / "shards.jsonl").read_text().splitlines() if line.strip()]
     assert shard_records and all("source" in rec for rec in shard_records)
 

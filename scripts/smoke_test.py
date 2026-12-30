@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Fast CI smoke: tokenizer/pack/resume/train/resume/eval + exact param count."""
-import os, sys, json, tempfile, shutil
+import os
+import sys
+import json
+import tempfile
+import shutil
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import numpy as np
 

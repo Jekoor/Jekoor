@@ -1,5 +1,5 @@
 """SFT with TRL SFTTrainer (completion-only loss), no silent dummy fallback."""
-import os, json
+import os
 import torch
 from datasets import Dataset
 from transformers import AutoModelForCausalLM, AutoTokenizer

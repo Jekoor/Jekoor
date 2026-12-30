@@ -1,4 +1,8 @@
-import json, os, time, glob, numpy as np
+import json
+import os
+import time
+import glob
+import numpy as np
 from tokenizers import Tokenizer
 from typing import Iterable
 

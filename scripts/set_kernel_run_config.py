@@ -9,7 +9,6 @@ import argparse
 import json
 import pathlib
 import re
-import sys
 
 
 def main():
@@ -18,7 +17,7 @@ def main():
     ap.add_argument("--stage", required=True)
     ap.add_argument("--resume", default="true")
     ap.add_argument("--extra", default="")
-    ap.add_argument("--repo-url", default="https://github.com/Jekoor/Jekoor.git")
+    ap.add_argument("--repo-url", default="")
     ap.add_argument("--ref", default="main")
     args = ap.parse_args()
 

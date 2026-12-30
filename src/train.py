@@ -89,6 +89,8 @@ def _download_latest(output_dir, repo, token=None):
 
 
 def save_checkpoint(accelerator, model, optimizer, scheduler, step, tokens_seen, loss, out_dir, config, hf_repo=None, hf_ckpt_repo=None, token=None, keep=2):
+    if hasattr(accelerator, "is_main_process") and not accelerator.is_main_process:
+        return
     ckpt = os.path.join(out_dir, f"checkpoint_{step}")
     accelerator.save_state(ckpt)
     unwrapped = accelerator.unwrap_model(model)
@@ -280,8 +282,10 @@ def train(config, data_dir, output_dir, hf_repo=None, hf_ckpt_repo=None, max_tok
                     or (tokens_seen - last_save_tokens >= token_save_threshold)
                 )
                 if should_save:
+                    accelerator.wait_for_everyone()
                     save_checkpoint(accelerator, model, optimizer, sched, step, tokens_seen, loss, output_dir, config,
                                     hf_repo=hf_repo, hf_ckpt_repo=hf_ckpt_repo, token=hf_token)
+                    accelerator.wait_for_everyone()
                     last_save = time.time()
                     last_save_tokens = tokens_seen
                 if limit and tokens_seen >= limit:
@@ -290,28 +294,31 @@ def train(config, data_dir, output_dir, hf_repo=None, hf_ckpt_repo=None, max_tok
                 if max_steps > 0 and step >= start_step + max_steps:
                     stop = True
                     break
-    final_state = os.path.join(output_dir, "final_state")
-    accelerator.save_state(final_state)
-    unwrapped = accelerator.unwrap_model(model)
-    unwrapped.save_pretrained(output_dir)
-    tok.save_pretrained(output_dir)
-    progress = {
-        "step": step,
-        "tokens_seen": tokens_seen,
-        "loss": float(loss.detach()),
-        "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "config_hash": _config_hash(config),
-        "status": "done",
-    }
-    _write_json(os.path.join(output_dir, "progress.json"), progress)
-    if hf_repo:
-        try:
-            _hf_upload(output_dir, hf_repo, hf_token, allow_patterns=["*.json", "*.safetensors", "*.txt", "tokenizer*", "*.model"])
-        except Exception as e:
-            raise RuntimeError(f"HF final upload to {hf_repo} failed: {e}") from e
-    if hf_ckpt_repo:
-        try:
-            _hf_upload(final_state, hf_ckpt_repo, hf_token)
-        except Exception as e:
-            raise RuntimeError(f"HF final checkpoint upload to {hf_ckpt_repo} failed: {e}") from e
+    accelerator.wait_for_everyone()
+    if accelerator.is_main_process:
+        final_state = os.path.join(output_dir, "final_state")
+        accelerator.save_state(final_state)
+        unwrapped = accelerator.unwrap_model(model)
+        unwrapped.save_pretrained(output_dir)
+        tok.save_pretrained(output_dir)
+        progress = {
+            "step": step,
+            "tokens_seen": tokens_seen,
+            "loss": float(loss.detach()),
+            "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "config_hash": _config_hash(config),
+            "status": "done",
+        }
+        _write_json(os.path.join(output_dir, "progress.json"), progress)
+        if hf_repo:
+            try:
+                _hf_upload(output_dir, hf_repo, hf_token, allow_patterns=["*.json", "*.safetensors", "*.txt", "tokenizer*", "*.model"])
+            except Exception as e:
+                raise RuntimeError(f"HF final upload to {hf_repo} failed: {e}") from e
+        if hf_ckpt_repo:
+            try:
+                _hf_upload(final_state, hf_ckpt_repo, hf_token)
+            except Exception as e:
+                raise RuntimeError(f"HF final checkpoint upload to {hf_ckpt_repo} failed: {e}") from e
+    accelerator.wait_for_everyone()
     accelerator.print("done steps", step, "tokens", tokens_seen, "loss", float(loss.detach()), flush=True)

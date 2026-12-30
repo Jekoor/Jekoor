@@ -1,0 +1,11 @@
+PII drop-rate probe — FineWeb2-HQ ind_Latn, 100,000 docs
+Date: 2026-12-30
+Command: python - <<'PY' ... (see SIAP-SALIN PATCH 4)
+Sample: /tmp/sample_100k.jsonl (415,550,886 bytes; 100,000 JSONL rows)
+Filter: src/filters.py after PATCH 4 (16-digit NIK, email, Indonesia mobile)
+
+kept=99006 dropped=994 drop_rate=0.0099
+Gate: < 2% — PASS
+
+Note: dropped rows include quality/toxicity filters, not only PII; this probe
+measures the full passes_filters() drop rate required by the gate.

@@ -3,7 +3,6 @@
 Uses transformers LlamaConfig/LlamaForCausalLM so the model is compatible with
 HF, vLLM, TRL and lm-evaluation-harness. RoPE + RMSNorm + SwiGLU + tied embeddings.
 """
-import torch
 from transformers import LlamaConfig, LlamaForCausalLM
 
 

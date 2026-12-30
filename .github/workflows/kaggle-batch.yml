@@ -55,11 +55,6 @@ jobs:
           yaml.safe_load(open("configs/data.yaml"))
           json.load(open("kaggle/kernel-metadata.json"))
           PY
-      - name: Prepare batch inputs
-        run: |
-          printf '%s' "${{ inputs.stage }}" > kaggle/stage.txt
-          printf '%s' "${{ inputs.resume }}" > kaggle/resume.txt
-          printf '%s' "${{ inputs.extra_args }}" > kaggle/extra_args.txt
       - name: Set kernel run config
         env:
           STAGE: ${{ inputs.stage }}
@@ -108,6 +103,9 @@ jobs:
           json.dump(d, open(p, "w"), indent=2)
           print("kernel:", d["id"])
           PY
+      - name: Bundle code into kernel folder
+        run: |
+          cp -r src scripts configs requirements.txt kaggle/
       - name: Push kernel (no GPU held here)
         run: |
           if [ "${{ inputs.stage }}" = "data" ] || [ "${{ inputs.stage }}" = "smoke" ]; then

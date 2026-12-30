@@ -317,22 +317,18 @@ def main():
         if need <= 0:
             return 0, True
         nonlocal docs_seen
-        old_tokens = int(actuals.get(name, 0))
         packer.set_source(name)
         iterator = source_iterators[name](per_source_limit)
         added_total = 0
         docs_total = 0
         texts_total = 0
-        exhausted = False
         try:
             for t in iterator:
                 if args.max_docs and docs_seen >= args.max_docs:
-                    exhausted = True
                     break
                 docs_seen += 1
                 docs_total += 1
                 if args.limit_per_source and docs_total >= args.limit_per_source:
-                    exhausted = True
                     break
                 if not passes_filters(t, min_chars=args.min_chars, min_words=args.min_words):
                     counts[name + "_dropped"] += 1
@@ -442,16 +438,23 @@ def main():
     if args.resume_data and os.path.exists(holdout_path) and old.get("holdout"):
         print("reusing existing holdout", flush=True)
         holdout_manifest = old["holdout"]
+        holdout_dropped_dup = int(old.get("holdout_dropped_dup", 0) or 0)
     else:
         holdout_packer = TokenPacker(tokenizer_path, args.seq_len, holdout_dir)
+        holdout_dropped_dup = 0
         try:
             for t in ds.iter_fineweb2_hq(200):
-                holdout_packer.add(normalize_text(t))
+                t = normalize_text(t)
+                if dedup.add(t):
+                    holdout_packer.add(t)
+                else:
+                    holdout_dropped_dup += 1
             holdout_manifest = holdout_packer.finish()
         except Exception as e:
             print("holdout failed:", e, flush=True)
             raise
     manifest["holdout"] = holdout_manifest
+    manifest["holdout_dropped_dup"] = holdout_dropped_dup
     manifest["tokens"] = final_train["tokens"]
     manifest["target_met"] = final_train["tokens"] >= args.target_tokens
     manifest["shard_count"] = len(packer.paths)

@@ -6,7 +6,6 @@ Hub instead of relying on /kaggle/working from a previous kernel.
 """
 import argparse
 import os
-import sys
 
 
 def main() -> None:

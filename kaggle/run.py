@@ -3,15 +3,19 @@ import shlex
 import subprocess
 import sys
 
-# The Kaggle kernel only uploads run.py, so this file must bootstrap the repo.
-# The workflow rewrites these constants before pushing.
+# The workflow rewrites these constants before pushing (set_kernel_run_config.py).
 STAGE = "smoke"
 RESUME = True
 EXTRA_ARGS = ""
-REPO_URL = "https://github.com/Jekoor/Jekoor.git"
+# "" = use the code bundled with the kernel upload (repo can stay private).
+# Set a git URL only to clone a public repo instead of using the bundle.
+REPO_URL = ""
 REPO_REF = "main"
 
+GPU_STAGES = {"train-2b", "sft", "eval"}
+
 WORK = os.environ.get("KAGGLE_WORKING", "/kaggle/working")
+HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_DIR = os.path.join(WORK, "Jekoor")
 
 
@@ -20,8 +24,17 @@ def run(cmd, cwd=None):
     subprocess.run(cmd, check=True, cwd=cwd)
 
 
-def ensure_repo():
+def ensure_code():
     os.makedirs(WORK, exist_ok=True)
+    if not REPO_URL:
+        if not os.path.isdir(os.path.join(HERE, "scripts")):
+            raise RuntimeError(
+                "REPO_URL is empty but the bundled code was not found next to "
+                f"run.py (expected {HERE}/scripts). Re-push the kernel with the "
+                "workflow bundle step, or set REPO_URL to a public repo."
+            )
+        os.chdir(HERE)
+        return
     if not os.path.isdir(os.path.join(REPO_DIR, ".git")):
         run(["git", "clone", "--depth", "1", REPO_URL, REPO_DIR])
     else:
@@ -64,7 +77,7 @@ def install_deps():
 
 
 def main():
-    ensure_repo()
+    ensure_code()
     input_root = "/kaggle/input"
     if os.path.isdir(input_root):
         print("KAGGLE_INPUTS", sorted(os.listdir(input_root)), flush=True)
@@ -76,12 +89,17 @@ def main():
         print("DRY_RUN:", " ".join(cmd), flush=True)
         return
     install_deps()
-    cmd = [sys.executable, "scripts/run_kaggle.py", "--stage", STAGE]
+    base = ["scripts/run_kaggle.py", "--stage", STAGE]
     if not RESUME:
-        cmd.append("--no-resume")
+        base.append("--no-resume")
+    if STAGE in GPU_STAGES:
+        # Use both T4s on Kaggle's T4x2 instances (F-001).
+        cmd = ["accelerate", "launch", "--num_processes", "2"] + base
+    else:
+        cmd = [sys.executable] + base
     cmd += shlex.split(EXTRA_ARGS)
     print("running:", " ".join(cmd), flush=True)
-    run(cmd, cwd=REPO_DIR)
+    run(cmd, cwd=HERE if not REPO_URL else REPO_DIR)
 
 
 if __name__ == "__main__":

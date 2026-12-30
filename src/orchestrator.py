@@ -201,16 +201,11 @@ def build_plan(stage: str, args, root: str = ROOT) -> dict[str, Any]:
     data_dir = args.data_dir or paths.get("data", "/kaggle/working/outputs/data")
     base_dir = args.out_dir or paths.get("base", "/kaggle/working/outputs/base")
     sft_dir = args.sft_dir or paths.get("sft", "/kaggle/working/outputs/sft")
-    tokenizer_dir = os.path.join(data_dir, "tokenizer")
 
     data_hf = args.hf_repo or data_cfg.get("hf_repo")
     train_hf = args.hf_repo or train_cfg.get("hf_repo")
-    ckpt_hf = getattr(args, "hf_ckpt_repo", None) or getattr(args, "hf_checkpoints", None) or train_cfg.get("hf_ckpt_repo")
+    ckpt_hf = getattr(args, "hf_ckpt_repo", None) or train_cfg.get("hf_ckpt_repo")
     sft_hf = args.sft_repo or sft_cfg.get("hf_repo")
-
-    max_docs = data_cfg.get("max_docs", 2_000_000)
-    target_tokens = int(args.target_tokens or data_cfg.get("target_tokens", 2_000_000_000))
-    vocab = int(args.tokenizer_vocab or data_cfg.get("vocab_size", 16384))
 
     # Only resume when the local manifest or the Hub dataset exists; a first
     # clean run must not pass --resume-data/--skip-tokenizer.
