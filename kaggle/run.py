@@ -27,14 +27,20 @@ def run(cmd, cwd=None):
 def ensure_code():
     os.makedirs(WORK, exist_ok=True)
     if not REPO_URL:
-        if not os.path.isdir(os.path.join(HERE, "scripts")):
-            raise RuntimeError(
-                "REPO_URL is empty but the bundled code was not found next to "
-                f"run.py (expected {HERE}/scripts). Re-push the kernel with the "
-                "workflow bundle step, or set REPO_URL to a public repo."
-            )
-        os.chdir(HERE)
-        return
+        # Kaggle may execute the uploaded code from a subdirectory (observed
+        # /kaggle/src/script.py), while the bundle sits one level up. Locate
+        # the bundled scripts directory instead of assuming HERE is the root.
+        candidates = [HERE, os.path.dirname(HERE), "/kaggle"]
+        for base in candidates:
+            if os.path.isfile(os.path.join(base, "scripts", "run_kaggle.py")):
+                os.chdir(base)
+                return
+        raise RuntimeError(
+            "REPO_URL is empty but the bundled code was not found next to "
+            f"run.py (expected {HERE}/scripts or a parent with scripts/run_kaggle.py). "
+            "Re-push the kernel with the workflow bundle step, or set REPO_URL "
+            "to a public repo."
+        )
     if not os.path.isdir(os.path.join(REPO_DIR, ".git")):
         run(["git", "clone", "--depth", "1", REPO_URL, REPO_DIR])
     else:
