@@ -17,12 +17,18 @@ jobs:
     timeout-minutes: 10
     env:
       KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
-      KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
     steps:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
       - run: pip install -q kaggle
+      - name: Check Kaggle API token
+        run: |
+          if [ -z "${KAGGLE_API_TOKEN:-}" ]; then
+            echo "KAGGLE_API_TOKEN secret belum diset di repository." >&2
+            exit 1
+          fi
       - name: Check status
         run: |
           kaggle kernels status -k "${{ inputs.kernel }}" | tee /tmp/status.txt
