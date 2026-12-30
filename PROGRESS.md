@@ -38,4 +38,5 @@
 - Config: `aryasptn-a/jekoor-80m-{data,base,sft-2b,checkpoints}`; `src/sft.py` meneruskan `token=hf_token` ke `HfApi`.
 - Workflow: `stage=data` CPU (`enable_gpu:false`, tanpa `--accelerator`); `smoke/train-2b/sft/eval` T4.
 - Data/SFT: parquet shard reader (FineWeb2-HQ/Common Corpus/Cendol) menghindari streaming abort; `prepare_data` memakai `shards.jsonl`/manifest; SFT Cendol 5 row/2 step CPU OK.
+- PR #15 squash merge ke main `0a8716a`; CI hijau (2 jobs, ~50–59s). Rename/paths/data/SFT/workflow tersimpan; no old refs.
 - Full 2B training + SFT + eval belum dijalankan; issue #8 tetap terbuka sebagai blokir kuota/waktu. Kaggle smoke v2/v3/v4 di-cancel oleh user; jangan double-run.

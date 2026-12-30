@@ -41,7 +41,8 @@ Locally/smoke: `python scripts/run_kaggle.py --smoke`.
 ## Status / release
 
 - `v0.1.0-smoke` (tag/Release): refactor + CI hijau, smoke BPB ~1.9021 bits/byte pada model tiny 5-step; parameter penuh 79,842,048.
-- PR #9 (refactor) dan PR #10 (docs) merged; `main` dilindungi wajib check `ci`.
+- PR #9, #10, dan #15 merged; `main` dilindungi wajib check `ci`.
+- PR #15 (`0a8716a`) memuat refaktor package/kaggle paths, HF dataset upload/resume, reader parquet, SFT Cendol parquet, dan workflow CPU/GPU; CI hijau.
 - Full 2B training/SFT/eval belum dijalankan (kuota/waktu; issue #8). Tidak ada klaim model 2B di HF.
 
 Lihat `PROGRESS.md`. HPLT v3.0 bukan di-host HF; Indo-Instruct-v1 tidak ditemukan di HF dengan nama tersebut.
