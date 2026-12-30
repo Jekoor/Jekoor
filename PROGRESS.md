@@ -25,6 +25,10 @@
 - Eval tiny: BPB ~3.037 bits/byte, cloze 0.05 (model masih 5 step).
 - SFT TRL sampai tokenisasi/build labels; CPU lokal OOM saat training (perlu GPU).
 
-## M3/M5
-- Full 2B training + SFT + eval belum selesai.
-- Kaggle smoke v4 masih RUNNING/log kosong (bisa queue/instalasi); perlu perbaikan/pantau.
+## M3/M5 — status 2026-12-30
+- Refaktor lengkap: HF Llama 79.842.048 param, accelerate fp16/accum, checkpoint penuh (optimizer/scheduler/GradScaler/RNG/progress), upload HF 30–45 menit atau 500M token, resume lokal/HF, prune.
+- TRL `SFTTrainer` + completion-only loss, checkpoint/resume, fail-loudly bila data kosong.
+- Data: `shards.jsonl` per shard, resume append, tokenizer reuse.
+- GitHub Actions: `ci.yml`, `kaggle-batch.yml` (manual dispatch), `kaggle-status.yml`; secrets `KAGGLE_USERNAME`/`KAGGLE_KEY`; creds HF dari `jekoor-creds`.
+- PR #9 merged dengan CI hijau; `main` dilindungi (wajib `ci`, no force/delete). Issue #1–#7 closed.
+- Full 2B training + SFT + eval belum dijalankan; issue #8 tetap terbuka sebagai blokir kuota/waktu. Kaggle smoke v2/v3/v4 di-cancel oleh user; jangan double-run.
