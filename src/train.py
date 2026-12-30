@@ -10,9 +10,10 @@ import time
 import numpy as np
 import torch
 from accelerate import Accelerator
-from torch.utils.data import DataLoader, Sampler
+from torch.utils.data import DataLoader
 
 from .hf_model import build_model, count_params
+from .mixed_sampler import SourceGroup, build_source_groups, WeightedInterleavedSampler
 
 
 class ShardDataset(torch.utils.data.Dataset):
@@ -37,19 +38,6 @@ class ShardDataset(torch.utils.data.Dataset):
         arr = np.load(self.paths[shard_idx], mmap_mode="r")
         row = torch.from_numpy(np.asarray(arr[pos], dtype=np.int64))
         return {"input_ids": row[:-1], "labels": row[1:]}
-
-
-class RangeSampler(Sampler):
-    """Deterministic sample order so resume can skip exactly the consumed batches."""
-
-    def __init__(self, n, start=0):
-        self.n, self.start = n, max(0, start)
-
-    def __iter__(self):
-        return iter(range(self.start, self.n))
-
-    def __len__(self):
-        return max(0, self.n - self.start)
 
 
 def get_shards(data_dir):
@@ -206,7 +194,19 @@ def train(config, data_dir, output_dir, hf_repo=None, hf_ckpt_repo=None, max_tok
             f"resume offset {start_offset} >= dataset size {ds.total}; "
             "cannot continue without more data or a larger max_steps budget"
         )
-    dl = DataLoader(ds, batch_size=batch_size, sampler=RangeSampler(ds.total, start_offset), num_workers=0, drop_last=False)
+    manifest_path = os.path.join(data_dir, "manifest.json")
+    manifest = {}
+    if os.path.exists(manifest_path):
+        try:
+            manifest = json.load(open(manifest_path, encoding="utf-8"))
+        except Exception as e:
+            raise RuntimeError(f"cannot read data manifest {manifest_path}: {e}") from e
+    groups = build_source_groups(manifest, data_dir, seq_len)
+    if not groups or sum(g.count for g in groups) != ds.total:
+        print("data: no source-tagged contiguous shards; using sequential order", flush=True)
+        groups = [SourceGroup("__mixed__", 0, ds.total, 1.0)]
+    sampler = WeightedInterleavedSampler(groups, start=start_offset, seed=int(cfg.get("data_seed", 42)))
+    dl = DataLoader(ds, batch_size=batch_size, sampler=sampler, num_workers=0, drop_last=False)
 
     tokens_per_step = max(1, batch_size * grad_accum * seq_len * accelerator.num_processes)
     limit = int(max_tokens or cfg.get("max_tokens") or 0)

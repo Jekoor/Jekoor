@@ -57,13 +57,48 @@ the newest primary-source behavior wins; update the code/docs and report it.
 
 ## Test evidence
 
-- `pytest -q`: **26 passed** (pack/dedup/prepare/orchestrator/train grad-accum/resume,
+- `pytest -q`: **38 passed** (pack/dedup/prepare/orchestrator/train grad-accum/resume,
   README status simulation, stage isolation).
 - `python scripts/smoke_test.py`: tiny smoke 5->12 steps, loss ≈4.99 -> ≈4.32,
   BPB ≈1.59; full parameter count 79,842,048.
 - `scripts/run_kaggle.py --stage {data,smoke,train-2b,sft,eval} --dry-run`
   returns one isolated command list per stage. Smoke uses only
   `jekoor-80m-smoke-*` repos; data/train-2b/sft/eval use production targets.
+
+## Quota mixing, spillover, resume, and training order
+
+- `configs/data.yaml` uses token weights `fineweb2_hq 0.55`, `common_corpus
+  0.25`, `hplt3 0.15`, `wikidata 0.05`; `scripts/prepare_data.py` computes
+  quotas with the largest-remainder method so they sum exactly to
+  `target_tokens` (at 2B: 1.1B / 500M / 300M / 100M). `--weights` and
+  `--fill-shortfall` / `--no-fill-shortfall` / `--chunk-tokens` allow Q4
+  candidates without editing code.
+- `--fill-shortfall` is on by default. A source is stopped at its quota; if an
+  iterator exhausts early, the remaining budget is reassigned to fallback
+  sources (`fineweb2_hq -> hplt3 -> common_corpus -> wikidata`) and may exceed
+  that source's nominal quota. Exhausted sources are excluded from later passes
+  so the same iterator is not replayed indefinitely.
+- Resume is backward compatible with old `manifest.json`/shards: source actuals
+  are read from `actual_tokens`/`tokens`; a source at or above its quota is
+  skipped and its shards are kept. Old waterfall records above quota are
+  preserved with `overflow_tokens`; the manifest records `quota`,
+  `actual_tokens`, `overflow_tokens`, and per-source `actual_shares`.
+  If the dedup index is missing (old bundle), resume starts a fresh dedup
+  index instead of failing; old shards are not deleted. Completed chunks are
+  flushed/uploaded every `--chunk-tokens` (default 200M); a mid-chunk kill
+  loses only that in-flight chunk, while completed shards/manifests survive.
+  On resume a source is re-read from its beginning and the dedup index skips
+  already-counted texts; this is the trade-off for not rewriting old shards.
+- Training order is source-interleaved, not source-blocked.
+  `src/mixed_sampler.py` reads `shards.jsonl`, builds contiguous index ranges
+  per source, and uses a deterministic weighted fair queue (`1/weight` pickup
+  increments). `src/train.py` starts it at
+  `start_step * batch_size * grad_accum`, so resume skips exactly the samples
+  already consumed and does not repeat/skip. Old shards without a `source`
+  tag fall back to one sequential group; new source-contiguous shards get
+  source weights from `manifest.quotas` (fallback: actual shares).
+- The new data packer tags each shard with `source` and flushes per source.
+  Old shards remain readable without rewriting.
 
 ## Verified audit fixes
 

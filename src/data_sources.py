@@ -135,12 +135,23 @@ def iter_wikidata(limit: int | None = None, max_entities: int = 50000) -> Iterat
     while n < (limit or 1000):
         # simple pagination via LIMIT/OFFSET; keep queries small
         q2 = q.replace("LIMIT 2000", f"LIMIT 500 OFFSET {offset}")
-        try:
-            r = requests.get(endpoint, params={"query": q2, "format": "json"}, headers=headers, timeout=60)
-            r.raise_for_status()
-            rows = r.json().get("results", {}).get("bindings", [])
-        except Exception as e:
-            print("Wikidata query failed:", e)
+        rows = None
+        last_exc = None
+        # Wikidata Query Service occasionally returns 500/429 under load. Retry
+        # briefly before treating this page as exhausted; spillover handles the
+        # resulting quota shortfall.
+        for attempt in range(3):
+            try:
+                r = requests.get(endpoint, params={"query": q2, "format": "json"}, headers=headers, timeout=60)
+                r.raise_for_status()
+                rows = r.json().get("results", {}).get("bindings", [])
+                last_exc = None
+                break
+            except Exception as e:
+                last_exc = e
+                time.sleep(2 ** attempt)
+        if rows is None:
+            print("Wikidata query failed after retries:", last_exc, flush=True)
             break
         if not rows:
             break

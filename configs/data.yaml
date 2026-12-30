@@ -5,6 +5,13 @@ paths:
 data:
   hf_repo: Jekoor/jekoor-80m-data-2b
   target_tokens: 2000000000
+  weights:
+    fineweb2_hq: 0.55
+    common_corpus: 0.25
+    hplt3: 0.15
+    wikidata: 0.05
+  fill_shortfall: true
+  chunk_tokens: 200000000
   max_docs: 2000000
   seq_len: 2048
   vocab_size: 16384

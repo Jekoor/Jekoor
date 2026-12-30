@@ -19,6 +19,8 @@ from src.tokenizer import train_tokenizer, export_fast_tokenizer
 from src.pack import TokenPacker
 from src.dedup import DedupIndex
 from src import data_sources as ds
+from src.mixing import (DEFAULT_WEIGHTS, FALLBACK_ORDER, PRIORITY_ORDER, allocate_quotas,
+                        normalize_weights, plan_source_needs, source_actual_tokens)
 
 
 def _hf_token(args):
@@ -74,11 +76,17 @@ def _write_data_card(path, manifest, args):
         "",
         "## Sources",
         "",
-        "| source | docs | texts | tokens |",
-        "|---|---:|---:|---:|",
+        "| source | docs | texts | tokens | quota | overflow | share |",
+        "|---|---:|---:|---:|---:|---:|---:|",
     ]
+    quotas = manifest.get("quotas") or {}
+    shares = manifest.get("actual_shares") or {}
     for name, rec in sources.items():
-        lines.append(f"| {name} | {rec.get('docs', 0)} | {rec.get('texts', 0)} | {rec.get('tokens', 0)} |")
+        lines.append(
+            f"| {name} | {rec.get('docs', 0)} | {rec.get('texts', 0)} | "
+            f"{rec.get('tokens', 0)} | {quotas.get(name, '')} | "
+            f"{rec.get('overflow_tokens', 0)} | {shares.get(name, 0):.3f} |"
+        )
     lines += [
         "",
         "## Filters",
@@ -109,6 +117,10 @@ def main():
     ap.add_argument("--hf-token", default=None)
     ap.add_argument("--upload-every-source", action="store_true")
     ap.add_argument("--target-tokens", type=int, default=2_000_000_000)
+    ap.add_argument("--weights", default=None, help="JSON object of source token weights")
+    ap.add_argument("--fill-shortfall", dest="fill_shortfall", action="store_true", default=True)
+    ap.add_argument("--no-fill-shortfall", dest="fill_shortfall", action="store_false")
+    ap.add_argument("--chunk-tokens", type=int, default=200_000_000)
     ap.add_argument("--max-docs", type=int, default=2_000_000)
     ap.add_argument("--seq-len", type=int, default=2048)
     ap.add_argument("--vocab-size", type=int, default=16384)
@@ -127,6 +139,9 @@ def main():
     ap.add_argument("--min-chars", type=int, default=200)
     ap.add_argument("--min-words", type=int, default=40)
     args = ap.parse_args()
+    weights_raw = json.loads(args.weights) if args.weights else dict(DEFAULT_WEIGHTS)
+    weights = normalize_weights(weights_raw)
+    quotas = allocate_quotas(args.target_tokens, weights)
     os.makedirs(args.out_dir, exist_ok=True)
     os.makedirs(args.tokenizer_dir, exist_ok=True)
     token = _hf_token(args)
@@ -206,9 +221,14 @@ def main():
 
     dedup_path = args.dedup_index or os.path.join(args.out_dir, "dedup", "index.pkl")
     if args.resume_data:
-        if not os.path.exists(dedup_path):
-            raise RuntimeError(f"resume requested but dedup index missing: {dedup_path}")
-        dedup = DedupIndex.load(dedup_path)
+        if os.path.exists(dedup_path):
+            dedup = DedupIndex.load(dedup_path)
+        else:
+            # Old bundles may predate a dedup index. Preserve their shards and
+            # start a fresh dedup index; this avoids refusing a resumable
+            # manifest while still not deleting old shards.
+            print(f"WARNING: dedup index missing at {dedup_path}; starting fresh dedup for resume", flush=True)
+            dedup = DedupIndex(threshold=args.dedup_threshold, num_perm=args.dedup_num_perm, ngram=args.dedup_ngram)
     else:
         dedup = DedupIndex(threshold=args.dedup_threshold, num_perm=args.dedup_num_perm, ngram=args.dedup_ngram)
 
@@ -225,6 +245,10 @@ def main():
         "shards_manifest": shards_path,
         "resumed": bool(args.resume_data),
         "hf_repo": args.hf_repo,
+        "weights": weights,
+        "quotas": quotas,
+        "fill_shortfall": bool(args.fill_shortfall),
+        "chunk_tokens": int(args.chunk_tokens),
     }
     def persist(message: str) -> None:
         manifest["tokens"] = packer.n_tokens
@@ -242,22 +266,73 @@ def main():
                 print(f"periodic upload failed ({message}): {e}", flush=True)
 
     counts = Counter()
-    seen_tokens = packer.n_tokens
+    docs_seen = 0
     start = time.time()
-    limit_per_source = args.limit_per_source or args.max_docs
+    per_source_limit = args.limit_per_source or args.max_docs
+    actuals = {name: source_actual_tokens(old, name) for name in quotas}
+    needs = plan_source_needs(
+        args.target_tokens, quotas, actuals, bool(args.fill_shortfall),
+        PRIORITY_ORDER, FALLBACK_ORDER,
+    )
+    print("data quotas:", json.dumps(quotas, sort_keys=True), flush=True)
+    print("data actuals:", json.dumps(actuals, sort_keys=True), flush=True)
+    print("data needs:", json.dumps(needs, sort_keys=True), flush=True)
 
-    def add_source(name, iter_func):
-        nonlocal seen_tokens
-        if args.resume_data and name in manifest.get("sources", {}):
-            print(f"{name}: skipped (already in manifest)", flush=True)
-            return
-        docs = 0
-        texts = 0
-        source_tokens_start = packer.n_tokens
+    source_iterators = {
+        "fineweb2_hq": lambda limit: ds.iter_fineweb2_hq(limit),
+        "common_corpus": lambda limit: ds.iter_common_corpus(limit),
+        "hplt3": lambda limit: ds.iter_hplt(limit, max_shards=20),
+        "wikidata": lambda limit: ds.iter_wikidata(limit),
+    }
+
+    def _record_source(name: str, added: int, docs: int, texts: int, exhausted: bool = False):
+        old_rec = dict(manifest.get("sources", {}).get(name) or {})
+        old_tokens = int(old_rec.get("actual_tokens", old_rec.get("tokens", 0)) or 0)
+        if old_tokens == 0:
+            old_tokens = int(actuals.get(name, 0))
+        actual = old_tokens + int(added)
+        quota = int(quotas.get(name, 0))
+        rec = dict(old_rec)
+        rec.update({
+            "quota": quota,
+            "actual_tokens": actual,
+            "tokens": actual,
+            "overflow_tokens": max(0, actual - quota),
+            "exhausted": bool(exhausted),
+            "docs": int(old_rec.get("docs", 0) or 0) + int(docs),
+            "texts": int(old_rec.get("texts", 0) or 0) + int(texts),
+        })
+        manifest["sources"][name] = rec
+        actuals[name] = actual
+        return rec
+
+    def consume_source(name: str, need: int) -> tuple[int, bool]:
+        """Consume up to `need` new tokens from one source.
+
+        Completed chunks are flushed, dedup-saved, manifest-updated and uploaded
+        before the next chunk. If the process dies mid-chunk, completed chunks
+        survive; the source is re-read from its beginning on resume and dedup
+        skips already-counted texts.
+        """
+        if need <= 0:
+            return 0, True
+        nonlocal docs_seen
+        old_tokens = int(actuals.get(name, 0))
+        packer.set_source(name)
+        iterator = source_iterators[name](per_source_limit)
+        added_total = 0
+        docs_total = 0
+        texts_total = 0
+        exhausted = False
         try:
-            for t in iter_func(limit_per_source):
-                docs += 1
-                if args.max_docs and docs > args.max_docs:
+            for t in iterator:
+                if args.max_docs and docs_seen >= args.max_docs:
+                    exhausted = True
+                    break
+                docs_seen += 1
+                docs_total += 1
+                if args.limit_per_source and docs_total >= args.limit_per_source:
+                    exhausted = True
                     break
                 if not passes_filters(t, min_chars=args.min_chars, min_words=args.min_words):
                     counts[name + "_dropped"] += 1
@@ -266,29 +341,84 @@ def main():
                 if not dedup.add(text):
                     counts[name + "_dropped"] += 1
                     continue
-                texts += 1
-                packer.add(text)
-                seen_tokens = packer.n_tokens
-                if seen_tokens >= args.target_tokens:
-                    manifest["sources"][name] = {"docs": docs, "texts": texts, "tokens": seen_tokens - source_tokens_start}
+                texts_total += 1
+                added_total += packer.add(text)
+                if added_total >= args.chunk_tokens or added_total >= need:
+                    packer.flush()
+                    _record_source(name, added_total, docs_total, texts_total)
                     dedup.save(dedup_path)
-                    print(f"{name}: target reached at {seen_tokens} tokens", flush=True)
-                    persist(f"target reached after {name} ({seen_tokens} tokens)")
-                    return
+                    persist(f"{name}: chunk {added_total} tokens (need {need})")
+                    if added_total >= need:
+                        return added_total, False
         except Exception as e:
-            print(f"{name} iterator failed: {e}", flush=True)
-        manifest["sources"][name] = {"docs": docs, "texts": texts, "tokens": packer.n_tokens - source_tokens_start}
+            print(f"{name} iterator failed after {added_total} tokens: {e}", flush=True)
+            _record_source(name, added_total, docs_total, texts_total, exhausted=True)
+            dedup.save(dedup_path)
+            persist(f"{name} iterator failed; kept {added_total} tokens")
+            return added_total, True
+        _record_source(name, added_total, docs_total, texts_total, exhausted=True)
         dedup.save(dedup_path)
-        print(f"{name}: docs={docs} texts={texts} tokens={manifest['sources'][name]['tokens']} elapsed={time.time()-start:.0f}s", flush=True)
-        persist(f"data update after {name} ({seen_tokens} tokens)")
+        persist(f"{name}: exhausted with {added_total} tokens")
+        return added_total, True
 
-    add_source("fineweb2_hq", lambda limit: ds.iter_fineweb2_hq(limit))
-    if seen_tokens < args.target_tokens:
-        add_source("common_corpus", lambda limit: ds.iter_common_corpus(limit))
-    if seen_tokens < args.target_tokens:
-        add_source("hplt3", lambda limit: ds.iter_hplt(limit, max_shards=20))
-    if seen_tokens < args.target_tokens:
-        add_source("wikidata", lambda limit: ds.iter_wikidata(limit))
+    # Fill quota deficits first, then any remaining budget via fallback sources.
+    pending = dict(needs)
+    exhausted_sources: set[str] = set()
+    for _pass in range(3):
+        if packer.n_tokens >= args.target_tokens:
+            break
+        progressed = False
+        order = [s for s in PRIORITY_ORDER if s in quotas]
+        if _pass > 0:
+            order = [s for s in FALLBACK_ORDER if s in quotas]
+        for name in order:
+            if packer.n_tokens >= args.target_tokens:
+                break
+            need = int(pending.get(name, 0))
+            if need <= 0:
+                continue
+            added, exhausted = consume_source(name, min(need, args.target_tokens - packer.n_tokens))
+            print(f"{name}: added={added} exhausted={exhausted} total={packer.n_tokens}", flush=True)
+            progressed = True
+            pending[name] = 0
+            if exhausted and added < need:
+                exhausted_sources.add(name)
+            if packer.n_tokens >= args.target_tokens:
+                break
+        if packer.n_tokens >= args.target_tokens:
+            break
+        if not args.fill_shortfall or not progressed:
+            break
+        # Recompute after any exhaustion/over-quota actuals; this assigns the
+        # remaining budget to fallback sources (possibly above nominal quota).
+        pending = plan_source_needs(
+            args.target_tokens, quotas, actuals, True, PRIORITY_ORDER, FALLBACK_ORDER,
+            exhausted_sources,
+        )
+
+    # Finalize quota/actual/share metadata without deleting old shards/records.
+    for name in quotas:
+        rec = manifest.get("sources", {}).get(name) or {}
+        actual = int(rec.get("actual_tokens", rec.get("tokens", 0)) or 0)
+        quota = int(quotas.get(name, 0))
+        rec.update({
+            "quota": quota,
+            "actual_tokens": actual,
+            "tokens": actual,
+            "overflow_tokens": max(0, actual - quota),
+        })
+        manifest["sources"][name] = rec
+    total_actual = sum(int((manifest.get("sources", {}).get(n) or {}).get("actual_tokens", 0) or 0) for n in quotas)
+    if total_actual <= 0:
+        total_actual = packer.n_tokens or 1
+    manifest["actual_shares"] = {
+        n: (int((manifest["sources"][n].get("actual_tokens", 0) or 0)) / total_actual)
+        for n in quotas
+    }
+    manifest["weights"] = weights
+    manifest["quotas"] = quotas
+    manifest["fill_shortfall"] = bool(args.fill_shortfall)
+    manifest["chunk_tokens"] = int(args.chunk_tokens)
 
     if packer.n_tokens < args.target_tokens and not args.allow_under_target:
         raise RuntimeError(
