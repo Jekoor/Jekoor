@@ -36,6 +36,7 @@ def main():
     ap.add_argument("--sft-repo", default=None, help="override SFT repo")
     ap.add_argument("--resume", action="store_true", default=True)
     ap.add_argument("--no-resume", dest="resume", action="store_false")
+    ap.add_argument("--upload-every-source", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
     args.python = sys.executable

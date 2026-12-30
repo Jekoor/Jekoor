@@ -137,8 +137,9 @@ def main():
 
     shards_path = os.path.join(args.out_dir, "shards.jsonl")
     manifest_path = os.path.join(args.out_dir, "manifest.json")
+    local_manifest_exists = os.path.exists(manifest_path)
     old = {}
-    if args.resume_data and os.path.exists(manifest_path):
+    if args.resume_data and local_manifest_exists:
         old = json.load(open(manifest_path, encoding="utf-8"))
     if args.hf_repo and args.resume_data:
         try:
@@ -150,6 +151,10 @@ def main():
         if exists:
             print("restoring dataset manifest/shards/tokenizer/dedup from", args.hf_repo, flush=True)
             _restore(args.hf_repo, args.out_dir, token)
+            if not local_manifest_exists and os.path.exists(manifest_path):
+                # Fresh Kaggle workspace: local manifest was empty/absent, but
+                # HF restored the authoritative manifest.
+                old = json.load(open(manifest_path, encoding="utf-8"))
         else:
             print("dataset repo not found; starting fresh:", args.hf_repo, flush=True)
 
@@ -170,19 +175,6 @@ def main():
         print("reusing tokenizer at", args.tokenizer_dir, flush=True)
     elif args.skip_tokenizer and not tokenizer_exists:
         raise SystemExit("--skip-tokenizer requested but tokenizer is missing")
-    elif args.resume_data and tokenizer_exists and args.retrain_tokenizer:
-        raise SystemExit("--retrain-tokenizer with --resume-data is unsafe")
-        tokenizer_texts = []
-        for i, t in enumerate(ds.iter_fineweb2_hq(args.tokenizer_sample_docs)):
-            tokenizer_texts.append(normalize_text(t))
-            if len(tokenizer_texts) >= args.tokenizer_sample_docs:
-                break
-        for t in ds.iter_wikidata(200):
-            tokenizer_texts.append(normalize_text(t))
-        if not tokenizer_texts:
-            raise RuntimeError("no tokenizer samples collected")
-        train_tokenizer(tokenizer_texts, vocab_size=args.vocab_size, out_dir=args.tokenizer_dir)
-        export_fast_tokenizer(tokenizer_path, args.tokenizer_dir)
     elif not args.resume_data or not tokenizer_exists:
         print("collecting tokenizer sample...", flush=True)
         tokenizer_texts = []
@@ -233,6 +225,20 @@ def main():
         "resumed": bool(args.resume_data),
         "hf_repo": args.hf_repo,
     }
+    def persist(message: str) -> None:
+        manifest["tokens"] = packer.n_tokens
+        manifest["shard_count"] = len(packer.paths)
+        manifest["filters"].update({k: v for k, v in counts.items() if k.endswith("_dropped")})
+        manifest["elapsed_s"] = round(time.time() - start, 1)
+        _write_json(manifest_path, manifest)
+        if args.hf_repo and args.upload_every_source:
+            try:
+                _upload(args.hf_repo, args.out_dir, token,
+                        ["tokenizer/**", "train/**", "holdout/**", "shards.jsonl", "manifest.json", "dedup/**", "data_card.md"],
+                        message)
+            except Exception as e:
+                print(f"periodic upload failed ({message}): {e}", flush=True)
+
     counts = Counter()
     seen_tokens = packer.n_tokens
     start = time.time()
@@ -263,20 +269,16 @@ def main():
                 seen_tokens = packer.n_tokens
                 if seen_tokens >= args.target_tokens:
                     manifest["sources"][name] = {"docs": docs, "texts": texts, "tokens": seen_tokens - source_tokens_start}
+                    dedup.save(dedup_path)
                     print(f"{name}: target reached at {seen_tokens} tokens", flush=True)
+                    persist(f"target reached after {name} ({seen_tokens} tokens)")
                     return
         except Exception as e:
             print(f"{name} iterator failed: {e}", flush=True)
         manifest["sources"][name] = {"docs": docs, "texts": texts, "tokens": packer.n_tokens - source_tokens_start}
         dedup.save(dedup_path)
         print(f"{name}: docs={docs} texts={texts} tokens={manifest['sources'][name]['tokens']} elapsed={time.time()-start:.0f}s", flush=True)
-        if args.hf_repo and args.upload_every_source:
-            try:
-                _upload(args.hf_repo, args.out_dir, token,
-                        ["tokenizer/**", "train/**", "shards.jsonl", "dedup/**"],
-                        f"data update after {name} ({seen_tokens} tokens)")
-            except Exception as e:
-                print(f"periodic upload after {name} failed: {e}", flush=True)
+        persist(f"data update after {name} ({seen_tokens} tokens)")
 
     add_source("fineweb2_hq", lambda limit: ds.iter_fineweb2_hq(limit))
     if seen_tokens < args.target_tokens:
