@@ -59,6 +59,11 @@ def main():
     os.makedirs(args.out_dir, exist_ok=True)
     os.makedirs(args.tokenizer_dir, exist_ok=True)
     token = _hf_token(args)
+    if args.hf_repo and not token:
+        raise SystemExit(
+            "HF token missing for --hf-repo; check /kaggle/input/jekoor-creds/hf.env "
+            "or set HF_TOKEN. Refusing to upload without credentials."
+        )
     if args.hf_repo and args.resume_data:
         try:
             from huggingface_hub import HfApi
