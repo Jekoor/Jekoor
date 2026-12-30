@@ -51,6 +51,8 @@ def _data_cmd(stage: str, args, cfg: dict, data_dir: str, resume_data: bool) -> 
     ]
     if data_cfg.get("hf_repo"):
         cmd += ["--hf-repo", data_cfg["hf_repo"]]
+    if getattr(args, "upload_every_source", False) or data_cfg.get("upload_every_source", False):
+        cmd += ["--upload-every-source"]
     if resume_data:
         cmd += ["--resume-data"]
         if os.path.exists(os.path.join(data_dir, "tokenizer", "tokenizer.json")):

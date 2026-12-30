@@ -11,6 +11,7 @@ data:
   vocab_candidates: [16384, 32768, 65536]
   tokenizer_sample_docs: 2000
   holdout_tokens: 20000000
+  upload_every_source: true
   dedup:
     enabled: true
     threshold: 0.75
