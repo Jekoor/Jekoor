@@ -65,6 +65,9 @@ def install_deps():
 
 def main():
     ensure_repo()
+    input_root = "/kaggle/input"
+    if os.path.isdir(input_root):
+        print("KAGGLE_INPUTS", sorted(os.listdir(input_root)), flush=True)
     if os.environ.get("KAGGLE_DRY_RUN") == "1":
         cmd = [sys.executable, "scripts/run_kaggle.py", "--stage", STAGE]
         if not RESUME:
