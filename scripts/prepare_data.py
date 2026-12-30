@@ -60,8 +60,17 @@ def main():
     os.makedirs(args.tokenizer_dir, exist_ok=True)
     token = _hf_token(args)
     if args.hf_repo and args.resume_data:
-        print("restoring dataset manifest/shards/tokenizer from", args.hf_repo, flush=True)
-        _restore(args.hf_repo, args.out_dir, token)
+        try:
+            from huggingface_hub import HfApi
+            exists = HfApi(token=token).repo_exists(args.hf_repo, repo_type="dataset")
+        except Exception as e:
+            print("could not check dataset repo; starting fresh:", e, flush=True)
+            exists = False
+        if exists:
+            print("restoring dataset manifest/shards/tokenizer from", args.hf_repo, flush=True)
+            _restore(args.hf_repo, args.out_dir, token)
+        else:
+            print("dataset repo not found; starting fresh:", args.hf_repo, flush=True)
 
     tokenizer_path = os.path.join(args.tokenizer_dir, "tokenizer.json")
     tokenizer_texts = []
