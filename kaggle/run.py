@@ -114,7 +114,7 @@ def main():
         cmd = [sys.executable] + base
     cmd += shlex.split(EXTRA_ARGS)
     print("running:", " ".join(cmd), flush=True)
-    run(cmd, cwd=HERE if not REPO_URL else REPO_DIR)
+    run(cmd, cwd=REPO_DIR if REPO_URL else os.getcwd())
 
 
 if __name__ == "__main__":
