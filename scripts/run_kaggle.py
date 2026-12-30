@@ -85,7 +85,7 @@ def main():
         yaml.safe_dump(cfg, open(train_cfg_path, "w"))
 
     train_cmd = [sys.executable, "-c",
-        f"import yaml; from src.train import train; "
+        f"import os, yaml; from src.train import train; "
         f"train(yaml.safe_load(open('{train_cfg_path}')), "
         f"'{train_data_dir}', '{ckpt_dir}', "
         f"hf_repo={train_hf_repo!r}, hf_ckpt_repo={hf_ckpt_repo!r}, "
@@ -96,7 +96,7 @@ def main():
                 "--data", os.path.join(args.data_dir, "holdout"),
                 "--out", os.path.join(args.out_dir, "eval.json")]
     sft_cmd = [sys.executable, "-c",
-        f"import yaml; from src.sft import sft; "
+        f"import os, yaml; from src.sft import sft; "
         f"sft(yaml.safe_load(open('{os.path.join(ROOT,'configs/sft.yaml')}')), "
         f"'{ckpt_dir}', '{args.sft_dir}', resume={args.resume}, "
         f"hf_token=os.environ.get('HF_TOKEN'))"]
