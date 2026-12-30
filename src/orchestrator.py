@@ -205,7 +205,7 @@ def build_plan(stage: str, args, root: str = ROOT) -> dict[str, Any]:
 
     data_hf = args.hf_repo or data_cfg.get("hf_repo")
     train_hf = args.hf_repo or train_cfg.get("hf_repo")
-    ckpt_hf = getattr(args, "hf_ckpt_repo", None) or getattr(args, "hf_checkpoints", None) or train_cfg.get("hf_ckpt_repo")
+    ckpt_hf = getattr(args, "hf_ckpt_repo", None) or train_cfg.get("hf_ckpt_repo")
     sft_hf = args.sft_repo or sft_cfg.get("hf_repo")
 
     max_docs = data_cfg.get("max_docs", 2_000_000)
