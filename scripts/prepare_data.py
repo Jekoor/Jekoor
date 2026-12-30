@@ -122,6 +122,7 @@ def main():
     ap.add_argument("--dedup-threshold", type=float, default=0.75)
     ap.add_argument("--dedup-num-perm", type=int, default=128)
     ap.add_argument("--dedup-ngram", type=int, default=5)
+    ap.add_argument("--allow-under-target", action="store_true")
     ap.add_argument("--data-card", default=None)
     ap.add_argument("--min-chars", type=int, default=200)
     ap.add_argument("--min-words", type=int, default=40)
@@ -227,6 +228,7 @@ def main():
     }
     def persist(message: str) -> None:
         manifest["tokens"] = packer.n_tokens
+        manifest["target_met"] = packer.n_tokens >= args.target_tokens
         manifest["shard_count"] = len(packer.paths)
         manifest["filters"].update({k: v for k, v in counts.items() if k.endswith("_dropped")})
         manifest["elapsed_s"] = round(time.time() - start, 1)
@@ -288,6 +290,17 @@ def main():
     if seen_tokens < args.target_tokens:
         add_source("wikidata", lambda limit: ds.iter_wikidata(limit))
 
+    if packer.n_tokens < args.target_tokens and not args.allow_under_target:
+        raise RuntimeError(
+            f"source budget exhausted: {packer.n_tokens} tokens < target "
+            f"{args.target_tokens}. Add permissive Indonesian sources, raise "
+            "--max-docs, or rerun with a lower target/--allow-under-target for a pilot. "
+            "Refusing to publish an under-target dataset as if it met the target."
+        )
+    if packer.n_tokens < args.target_tokens:
+        print(f"WARNING: under target ({packer.n_tokens}/{args.target_tokens}); "
+              "continuing because --allow-under-target was set", flush=True)
+
     dedup.save(dedup_path)
     manifest["filters"].update({k: v for k, v in counts.items() if k.endswith("_dropped")})
     final_train = packer.finish()
@@ -310,6 +323,7 @@ def main():
             raise
     manifest["holdout"] = holdout_manifest
     manifest["tokens"] = final_train["tokens"]
+    manifest["target_met"] = final_train["tokens"] >= args.target_tokens
     manifest["shard_count"] = len(packer.paths)
     manifest["elapsed_s"] = round(time.time() - start, 1)
     manifest["data_card"] = "data_card.md"
