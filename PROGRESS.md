@@ -31,4 +31,5 @@
 - Data: `shards.jsonl` per shard, resume append, tokenizer reuse.
 - GitHub Actions: `ci.yml`, `kaggle-batch.yml` (manual dispatch), `kaggle-status.yml`; secrets `KAGGLE_USERNAME`/`KAGGLE_KEY`; creds HF dari `jekoor-creds`.
 - PR #9 merged dengan CI hijau; `main` dilindungi (wajib `ci`, no force/delete). Issue #1–#7 closed.
+- Release `v0.1.0-smoke` dibuat (tag/Release) dengan metrik smoke dan catatan bahwa 2B belum dijalankan.
 - Full 2B training + SFT + eval belum dijalankan; issue #8 tetap terbuka sebagai blokir kuota/waktu. Kaggle smoke v2/v3/v4 di-cancel oleh user; jangan double-run.

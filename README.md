@@ -36,6 +36,10 @@ Data/tokenizer HF; base `jekoor-80m-base-2b`; SFT `jekoor-80m-sft-2b`; checkpoin
 - Checkpoint: `train.py` menyimpan model/optimizer/scheduler/GradScaler/RNG + `progress.json`, upload ke HF tiap 30–45 menit atau 500M token, dan resume dari local/HF; `sft.py` memakai checkpoint TRL + resume; `prepare_data.py` memakai `shards.jsonl`/resume append.
 - Reproduksi Kaggle: `kaggle kernels push -p kernels/jekoor80m --accelerator NvidiaTeslaT4` atau workflow dispatch; smoke: `python scripts/run_kaggle.py --smoke --dry-run`.
 
-## Status
+## Status / release
 
-Lihat `PROGRESS.md`. HPLT v3.0 bukan di-host HF; Indo-Instruct-v1 tidak ditemukan di HF dengan nama tersebut. Full 2B belum dijalankan; lihat issue #8 untuk status blokir/kuota.
+- `v0.1.0-smoke` (tag/Release): refactor + CI hijau, smoke BPB ~1.9021 bits/byte pada model tiny 5-step; parameter penuh 79,842,048.
+- PR #9 (refactor) dan PR #10 (docs) merged; `main` dilindungi wajib check `ci`.
+- Full 2B training/SFT/eval belum dijalankan (kuota/waktu; issue #8). Tidak ada klaim model 2B di HF.
+
+Lihat `PROGRESS.md`. HPLT v3.0 bukan di-host HF; Indo-Instruct-v1 tidak ditemukan di HF dengan nama tersebut.
