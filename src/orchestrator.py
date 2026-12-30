@@ -199,10 +199,12 @@ def build_plan(stage: str, args, root: str = ROOT) -> dict[str, Any]:
     # Only resume when the local manifest or the Hub dataset exists; a first
     # clean run must not pass --resume-data/--skip-tokenizer.
     data_hf_token = os.environ.get("HF_TOKEN")
-    resume_data = bool(args.resume) and (
-        os.path.exists(os.path.join(data_dir, "manifest.json"))
-        or _repo_exists(data_hf, data_hf_token)
-    )
+    # Resume only from a Hub dataset that actually exists. A local manifest
+    # alone is not enough: if the repo was deleted/recreated, resuming would
+    # point at old shards without the current dedup index. A missing repo is a
+    # fresh run; _upload() creates it under the same name.
+    data_repo_ready = bool(data_hf) and _repo_exists(data_hf, data_hf_token)
+    resume_data = bool(args.resume) and data_repo_ready
     data_cmd = _data_cmd(stage, args, cfg, data_dir, resume_data) if stage in ("data", "smoke") else None
     # Training/SFT resume only when a checkpoint/HF repo actually exists; a
     # first production run must not fail because the checkpoint repo is absent.
