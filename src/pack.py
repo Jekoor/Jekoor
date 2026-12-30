@@ -61,9 +61,9 @@ class TokenPacker:
         # ensure EOS between documents
         ids = ids + [self.tok.token_to_id("<eos>")]
         self.buf.extend(ids)
-        self.n_tokens += len(ids)
         if len(self.buf) >= self.seq_len * 200:
             self._flush()
+        return len(ids)
 
     def add_many(self, texts: Iterable[str]):
         for t in texts:

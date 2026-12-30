@@ -33,4 +33,9 @@
 - PR #9 merged dengan CI hijau; `main` dilindungi (wajib `ci`, no force/delete). Issue #1–#7 closed.
 - Release `v0.1.0-smoke` dibuat (tag/Release) dengan metrik smoke dan catatan bahwa 2B belum dijalankan.
 - SFT TRL: fix truncasi prompt agar completion-only label tidak ter-drop; smoke lokal 8 row Cendol, 2 step CPU, `SFT done` (loss 9.619 model tiny); PR #12 merged, CI hijau.
+- Refactor naming/paths (#14): package umum → `src/`, folder kernel → `kaggle/`; output `/kaggle/working/outputs/{data,base,sft}`; semua import/path/workflow/README diperbarui.
+- Data: `prepare_data.py` membuat/upload HF dataset `aryasptn-a/jekoor-80m-data-2b` (tokenizer/shards/manifest), dan memulihkan manifest/shards/tokenizer saat resume.
+- Config: `aryasptn-a/jekoor-80m-{data,base,sft-2b,checkpoints}`; `src/sft.py` meneruskan `token=hf_token` ke `HfApi`.
+- Workflow: `stage=data` CPU (`enable_gpu:false`, tanpa `--accelerator`); `smoke/train-2b/sft/eval` T4.
+- Data/SFT: parquet shard reader (FineWeb2-HQ/Common Corpus/Cendol) menghindari streaming abort; `prepare_data` memakai `shards.jsonl`/manifest; SFT Cendol 5 row/2 step CPU OK.
 - Full 2B training + SFT + eval belum dijalankan; issue #8 tetap terbuka sebagai blokir kuota/waktu. Kaggle smoke v2/v3/v4 di-cancel oleh user; jangan double-run.

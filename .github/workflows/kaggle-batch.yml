@@ -30,6 +30,7 @@ jobs:
     env:
       KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
       KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+      STAGE: ${{ inputs.stage }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -39,23 +40,38 @@ jobs:
         run: pip install -q kaggle
       - name: Validate Python/YAML
         run: |
-          python -m compileall -q jekoor_80m scripts
+          python -m compileall -q src scripts
           python - <<'PY'
           import yaml, json
           yaml.safe_load(open("configs/model.yaml"))
           yaml.safe_load(open("configs/train.yaml"))
-          yaml.safe_load(open("kernels/jekoor80m/kernel-metadata.json"))
-          json.load(open("kernels/jekoor80m/kernel-metadata.json"))
+          yaml.safe_load(open("configs/sft.yaml"))
+          yaml.safe_load(open("configs/data.yaml"))
+          json.load(open("kaggle/kernel-metadata.json"))
           PY
       - name: Prepare batch inputs
         run: |
-          printf '%s' "${{ inputs.stage }}" > kernels/jekoor80m/stage.txt
-          printf '%s' "${{ inputs.resume }}" > kernels/jekoor80m/resume.txt
-          printf '%s' "${{ inputs.extra_args }}" > kernels/jekoor80m/extra_args.txt
+          printf '%s' "${{ inputs.stage }}" > kaggle/stage.txt
+          printf '%s' "${{ inputs.resume }}" > kaggle/resume.txt
+          printf '%s' "${{ inputs.extra_args }}" > kaggle/extra_args.txt
+      - name: Set GPU mode in kernel metadata
+        run: |
+          python - <<'PY'
+          import json, os
+          stage = os.environ.get("STAGE", "smoke")
+          p = "kaggle/kernel-metadata.json"
+          d = json.load(open(p))
+          d["enable_gpu"] = "false" if stage == "data" else "true"
+          json.dump(d, open(p, "w"), indent=2)
+          PY
       - name: Push kernel (no GPU held here)
         run: |
-          kaggle kernels push -p kernels/jekoor80m --accelerator NvidiaTeslaT4
-          SLUG=$(python -c "import json; print(json.load(open('kernels/jekoor80m/kernel-metadata.json'))['id'])")
+          if [ "${{ inputs.stage }}" = "data" ]; then
+            kaggle kernels push -p kaggle
+          else
+            kaggle kernels push -p kaggle --accelerator NvidiaTeslaT4
+          fi
+          SLUG=$(python -c "import json; print(json.load(open('kaggle/kernel-metadata.json'))['id'])")
           echo "KERNEL_SLUG=$SLUG" >> $GITHUB_ENV
       - name: Summary
         run: |
