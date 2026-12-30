@@ -1,0 +1,47 @@
+stage: smoke
+mode: cpu
+paths:
+  data: /kaggle/working/outputs/smoke/data
+  base: /kaggle/working/outputs/smoke/base
+  sft: /kaggle/working/outputs/smoke/sft
+data:
+  hf_repo: Jekoor/jekoor-80m-smoke-data-200k
+  target_tokens: 200000
+  max_docs: 200000
+  seq_len: 2048
+  vocab_size: 16384
+  tokenizer_sample_docs: 2000
+  dedup:
+    enabled: true
+    threshold: 0.75
+    num_perm: 128
+    ngram: 5
+train:
+  output_dir: /kaggle/working/outputs/smoke/base/ckpt
+  hf_repo: Jekoor/jekoor-80m-smoke-base
+  hf_ckpt_repo: Jekoor/jekoor-80m-smoke-checkpoints
+  max_tokens: 200000
+  max_steps: 20
+  batch_size: 2
+  grad_accum: 1
+  fp16: false
+  log_every: 1
+  save_every_steps: 10
+  save_every_seconds: 3600
+  model:
+    vocab_size: 16384
+    d_model: 64
+    n_layers: 2
+    n_heads: 4
+    n_kv_heads: 4
+    ffn_dim: 128
+    seq_len: 2048
+    rope_theta: 10000.0
+    rms_norm_eps: 1.0e-5
+    dropout: 0.0
+    tie_embeddings: true
+eval:
+  model_dir: /kaggle/working/outputs/smoke/base/ckpt
+  data_dir: /kaggle/working/outputs/smoke/data/holdout
+  out: /kaggle/working/outputs/smoke/base/eval.json
+  max_batches: 5

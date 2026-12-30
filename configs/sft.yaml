@@ -1,7 +1,11 @@
+stage: sft
+mode: t4
+paths:
+  sft: /kaggle/working/outputs/sft
 sft:
   base_model: Jekoor/jekoor-80m-base-2b
-  output_dir: /kaggle/working/outputs/sft
   hf_repo: Jekoor/jekoor-80m-sft-2b
+  output_dir: /kaggle/working/outputs/sft
   max_samples: 20000
   max_seq_len: 1024
   epochs: 1
@@ -11,3 +15,5 @@ sft:
   warmup_ratio: 0.03
   weight_decay: 0.01
   fp16: true
+  save_steps: 100
+  save_total_limit: 2
