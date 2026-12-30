@@ -166,15 +166,24 @@ def train(config, data_dir, output_dir, hf_repo=None, hf_ckpt_repo=None, max_tok
             except Exception as e:
                 raise RuntimeError(f"cannot read local checkpoint progress at {latest}: {e}") from e
         elif hf_ckpt_repo:
-            _download_latest(output_dir, hf_ckpt_repo, hf_token)
-            if not os.path.isdir(latest):
-                raise RuntimeError(f"HF checkpoint repo {hf_ckpt_repo} has no latest/ checkpoint")
             try:
-                st = json.load(open(os.path.join(latest, "progress.json")))
-                start_step = int(st["step"])
-                start_tokens = int(st["tokens_seen"])
+                _download_latest(output_dir, hf_ckpt_repo, hf_token)
             except Exception as e:
-                raise RuntimeError(f"cannot read HF checkpoint progress at {latest}: {e}") from e
+                print(f"no HF checkpoint in {hf_ckpt_repo} ({e}); starting fresh", flush=True)
+            if os.path.isdir(latest):
+                try:
+                    st = json.load(open(os.path.join(latest, "progress.json")))
+                    start_step = int(st["step"])
+                    start_tokens = int(st["tokens_seen"])
+                except Exception as e:
+                    raise RuntimeError(f"cannot read HF checkpoint progress at {latest}: {e}") from e
+            else:
+                print(
+                    f"no local/HF checkpoint at {latest}; starting fresh "
+                    "(existing data shards are kept)",
+                    flush=True,
+                )
+                start_step, start_tokens = 0, 0
         else:
             raise RuntimeError("resume=True but no local or HF checkpoint is available")
 
