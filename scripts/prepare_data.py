@@ -302,9 +302,12 @@ def main():
 
     def _record_source(name: str, added: int, docs: int, texts: int, exhausted: bool = False):
         old_rec = dict(manifest.get("sources", {}).get(name) or {})
-        old_tokens = int(old_rec.get("actual_tokens", old_rec.get("tokens", 0)) or 0)
+        # Trust the source's own actual_tokens, not a stale aggregate/tokens
+        # field from an old manifest. Falling back to aggregate totals is what
+        # let a corrupt common_corpus entry leak 12B tokens into the 200M plan.
+        old_tokens = int(old_rec.get("actual_tokens", 0) or 0)
         if old_tokens == 0:
-            old_tokens = int(actuals.get(name, 0))
+            old_tokens = int(actuals.get(name, 0) or 0)
         actual = old_tokens + int(added)
         quota = int(quotas.get(name, 0))
         rec = dict(old_rec)
