@@ -12,7 +12,7 @@ data:
     wikidata: 0.05
   fill_shortfall: true
   chunk_tokens: 100000000
-  max_docs: 5000000
+  max_docs: 0
   seq_len: 2048
   vocab_size: 16384
   vocab_candidates: [16384, 32768, 65536]
