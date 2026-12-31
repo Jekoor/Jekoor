@@ -284,7 +284,32 @@ def main():
     docs_seen = 0
     start = time.time()
     per_source_limit = args.limit_per_source or args.max_docs
-    actuals = {name: source_actual_tokens(old, name) for name in quotas}
+
+    def _shard_actuals(shards_path: str, quotas: dict[str, int]) -> dict[str, int] | None:
+        """Derive per-source token counts from shards.jsonl, ignoring manifest drift."""
+        if not os.path.exists(shards_path):
+            return None
+        counts_src = {name: 0 for name in quotas}
+        rows = 0
+        try:
+            with open(shards_path, encoding="utf-8") as f:
+                for line in f:
+                    try:
+                        rec = json.loads(line)
+                    except Exception:
+                        continue
+                    rows += 1
+                    src = rec.get("source")
+                    if src in counts_src:
+                        counts_src[src] += int(rec.get("tokens", 0) or 0)
+        except OSError:
+            return None
+        return counts_src if rows else {name: 0 for name in quotas}
+
+    shard_counts = _shard_actuals(shards_path, quotas)
+    actuals = shard_counts if shard_counts is not None else {
+        name: source_actual_tokens(old, name) for name in quotas
+    }
     needs = plan_source_needs(
         args.target_tokens, quotas, actuals, bool(args.fill_shortfall),
         PRIORITY_ORDER, FALLBACK_ORDER,
@@ -305,9 +330,7 @@ def main():
         # Trust the source's own actual_tokens, not a stale aggregate/tokens
         # field from an old manifest. Falling back to aggregate totals is what
         # let a corrupt common_corpus entry leak 12B tokens into the 200M plan.
-        old_tokens = int(old_rec.get("actual_tokens", 0) or 0)
-        if old_tokens == 0:
-            old_tokens = int(actuals.get(name, 0) or 0)
+        old_tokens = int(actuals.get(name, 0) or 0)
         actual = old_tokens + int(added)
         quota = int(quotas.get(name, 0))
         rec = dict(old_rec)
@@ -413,7 +436,9 @@ def main():
     # Finalize quota/actual/share metadata without deleting old shards/records.
     for name in quotas:
         rec = manifest.get("sources", {}).get(name) or {}
-        actual = int(rec.get("actual_tokens", rec.get("tokens", 0)) or 0)
+        # Use the running counters, which were seeded from shards.jsonl, so a
+        # corrupt manifest actual_tokens (e.g. a char count) cannot leak in.
+        actual = int(actuals.get(name, 0) or 0)
         quota = int(quotas.get(name, 0))
         rec.update({
             "quota": quota,
@@ -422,11 +447,11 @@ def main():
             "overflow_tokens": max(0, actual - quota),
         })
         manifest["sources"][name] = rec
-    total_actual = sum(int((manifest.get("sources", {}).get(n) or {}).get("actual_tokens", 0) or 0) for n in quotas)
+    total_actual = sum(int(actuals.get(name, 0) or 0) for name in quotas)
     if total_actual <= 0:
         total_actual = packer.n_tokens or 1
     manifest["actual_shares"] = {
-        n: (int((manifest["sources"][n].get("actual_tokens", 0) or 0)) / total_actual)
+        n: (int(actuals.get(n, 0) or 0)) / total_actual
         for n in quotas
     }
     manifest["weights"] = weights
