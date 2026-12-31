@@ -379,7 +379,11 @@ def main():
                     counts[name + "_dropped"] += 1
                     continue
                 texts_total += 1
-                added_total += packer.add(text)
+                # Count tokens from n_tokens (updated per add), not the
+                # return value; this keeps manifest actuals equal to shards.
+                before_tokens = packer.n_tokens
+                packer.add(text)
+                added_total += packer.n_tokens - before_tokens
                 if added_total >= args.chunk_tokens or added_total >= need:
                     packer.flush()
                     _record_source(name, added_total, docs_total, texts_total)
@@ -434,6 +438,12 @@ def main():
         )
 
     # Finalize quota/actual/share metadata without deleting old shards/records.
+    # Flush and resync from shards so buffered/never-written tokens cannot
+    # make manifest tokens drift above the uploaded shard total.
+    packer.flush()
+    final_shards = _shard_actuals(shards_path, quotas)
+    if final_shards is not None:
+        actuals = final_shards
     for name in quotas:
         rec = manifest.get("sources", {}).get(name) or {}
         # Use the running counters, which were seeded from shards.jsonl, so a
@@ -450,6 +460,9 @@ def main():
     total_actual = sum(int(actuals.get(name, 0) or 0) for name in quotas)
     if total_actual <= 0:
         total_actual = packer.n_tokens or 1
+    manifest["tokens"] = total_actual
+    manifest["target_met"] = total_actual >= args.target_tokens
+    manifest["shard_count"] = len(packer.paths)
     manifest["actual_shares"] = {
         n: (int(actuals.get(n, 0) or 0)) / total_actual
         for n in quotas
@@ -459,15 +472,15 @@ def main():
     manifest["fill_shortfall"] = bool(args.fill_shortfall)
     manifest["chunk_tokens"] = int(args.chunk_tokens)
 
-    if packer.n_tokens < args.target_tokens and not args.allow_under_target:
+    if total_actual < args.target_tokens and not args.allow_under_target:
         raise RuntimeError(
             f"source budget exhausted: {packer.n_tokens} tokens < target "
             f"{args.target_tokens}. Add permissive Indonesian sources, raise "
             "--max-docs, or rerun with a lower target/--allow-under-target for a pilot. "
             "Refusing to publish an under-target dataset as if it met the target."
         )
-    if packer.n_tokens < args.target_tokens:
-        print(f"WARNING: under target ({packer.n_tokens}/{args.target_tokens}); "
+    if total_actual < args.target_tokens:
+        print(f"WARNING: under target ({total_actual}/{args.target_tokens}); "
               "continuing because --allow-under-target was set", flush=True)
 
     dedup.save(dedup_path)
@@ -498,8 +511,8 @@ def main():
             raise
     manifest["holdout"] = holdout_manifest
     manifest["holdout_dropped_dup"] = holdout_dropped_dup
-    manifest["tokens"] = final_train["tokens"]
-    manifest["target_met"] = final_train["tokens"] >= args.target_tokens
+    manifest["tokens"] = total_actual
+    manifest["target_met"] = total_actual >= args.target_tokens
     manifest["shard_count"] = len(packer.paths)
     manifest["elapsed_s"] = round(time.time() - start, 1)
     manifest["data_card"] = "data_card.md"
