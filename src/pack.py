@@ -49,7 +49,8 @@ class TokenPacker:
         path = os.path.join(self.out_dir, f"shard_{self.shard_idx:05d}.npy")
         np.save(path, arr)
         self.paths.append(path)
-        self.n_tokens += n
+        # n_tokens already includes every token added, including this flush;
+        # incrementing here would double-count.
         if self.manifest_path:
             rec = {"shard_idx": self.shard_idx, "path": path, "tokens": n,
                    "seq_len": self.seq_len, "dtype": str(np.dtype(self.dtype)),
@@ -85,6 +86,7 @@ class TokenPacker:
             ids.append(eos_id)
             n += 1
         self.buf.extend(ids)
+        self.n_tokens += n
         if len(self.buf) >= self.seq_len * 200:
             self._flush()
         return n
