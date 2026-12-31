@@ -1,7 +1,7 @@
 import json
-import os
 import requests
 import io
+import tempfile
 from typing import Iterator
 
 def _text_from_obj(obj: dict) -> str:
@@ -19,36 +19,35 @@ def _parquet_files(repo: str, prefix: str) -> list[str]:
 
 def _iter_parquet(repo: str, prefix: str, columns: list[str], limit: int | None = None,
                   filter_fn=None) -> Iterator[str]:
-    """Read parquet shards one at a time (avoids datasets streaming/GIL shutdown abort)."""
+    """Read parquet shards one at a time (avoids datasets streaming/GIL shutdown abort).
+
+    Downloads into a temporary directory and deletes it immediately. Reusing the
+    HF cache would accumulate one ~0.4GB parquet blob per source shard and fill
+    the Kaggle disk before the common-corpus quota is reached.
+    """
     import pyarrow.parquet as pq
     from huggingface_hub import hf_hub_download
     n = 0
     for rel in _parquet_files(repo, prefix):
-        path = None
         try:
-            path = hf_hub_download(repo, rel, repo_type="dataset")
-            pf = pq.ParquetFile(path)
-            cols = [c for c in columns if c in pf.schema_arrow.names]
-            if "text" not in cols:
-                continue
-            for batch in pf.iter_batches(batch_size=1000, columns=cols):
-                for row in batch.to_pylist():
-                    if filter_fn is not None and not filter_fn(row):
-                        continue
-                    t = row.get("text") or ""
-                    if t:
-                        yield t
-                        n += 1
-                        if limit and n >= limit:
-                            return
+            with tempfile.TemporaryDirectory(prefix="jekoor_parquet_") as tmp:
+                path = hf_hub_download(repo, rel, repo_type="dataset", local_dir=tmp)
+                pf = pq.ParquetFile(path)
+                cols = [c for c in columns if c in pf.schema_arrow.names]
+                if "text" not in cols:
+                    continue
+                for batch in pf.iter_batches(batch_size=200, columns=cols):
+                    for row in batch.to_pylist():
+                        if filter_fn is not None and not filter_fn(row):
+                            continue
+                        t = row.get("text") or ""
+                        if t:
+                            yield t
+                            n += 1
+                            if limit and n >= limit:
+                                return
         except Exception as e:
             print(f"parquet {rel} failed: {e}", flush=True)
-        finally:
-            if path and os.path.exists(path):
-                try:
-                    os.remove(path)
-                except OSError:
-                    pass
 
 
 def iter_fineweb2_hq(limit: int | None = None, config: str = "ind_Latn") -> Iterator[str]:
