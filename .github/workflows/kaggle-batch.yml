@@ -107,6 +107,25 @@ jobs:
       - name: Bundle code into kernel folder
         run: |
           cp -r src scripts configs requirements.txt kaggle/
+      - name: Kill active session before push (single-run guarantee)
+        run: |
+          python - <<'PY'
+          import json, os, subprocess
+          slug = json.load(open("kaggle/kernel-metadata.json"))["id"]
+          r = subprocess.run(["kaggle", "kernels", "status", slug], capture_output=True, text=True)
+          out = (r.stdout or "") + (r.stderr or "")
+          active = any(s in out for s in ("RUNNING", "QUEUED", "CANCEL_REQUESTED"))
+          print("status:", out.strip()[:200], "| active:", active)
+          if active:
+              from kagglesdk.kaggle_client import KaggleClient
+              from kagglesdk.kernels.types.kernels_api_service import ApiDeleteKernelRequest
+              owner, name = slug.split("/")
+              req = ApiDeleteKernelRequest()
+              req.kernel_slug = name
+              req.user_name = owner
+              KaggleClient().kernels.kernels_api_client.delete_kernel(req)
+              print("deleted running kernel", slug)
+          PY
       - name: Push kernel (no GPU held here)
         run: |
           if [ "${{ inputs.stage }}" = "data" ] || [ "${{ inputs.stage }}" = "smoke" ]; then
