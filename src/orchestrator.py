@@ -70,6 +70,9 @@ def _data_cmd(stage: str, args, cfg: dict, data_dir: str, resume_data: bool) -> 
         cmd += ["--chunk-tokens", str(int(chunk))]
     if getattr(args, "upload_every_source", False) or data_cfg.get("upload_every_source", False):
         cmd += ["--upload-every-source"]
+    dedup_repo = getattr(args, "dedup_hf_repo", None) or data_cfg.get("dedup_hf_repo")
+    if dedup_repo:
+        cmd += ["--dedup-hf-repo", str(dedup_repo)]
     if resume_data:
         cmd += ["--resume-data"]
         if os.path.exists(os.path.join(data_dir, "tokenizer", "tokenizer.json")):
