@@ -70,21 +70,28 @@ def _commit_additions(repo, local_dir, token, rel_files, message):
         return
     api = HfApi(token=token)
     api.create_repo(repo_id=repo, repo_type="dataset", exist_ok=True)
-    last_exc = None
-    for attempt in range(3):
-        try:
-            ops = [CommitOperationAdd(path_in_repo=rel, path_or_fileobj=os.path.join(local_dir, rel))
-                   for rel in rel_files]
-            api.create_commit(repo_id=repo, repo_type="dataset", operations=ops,
-                              commit_message=message,
-                              multi_commits=len(ops) > 25)
-            return
-        except Exception as e:  # transient 429/5xx: back off and retry
-            last_exc = e
-            wait = (attempt + 1) * 60
-            print(f"commit attempt {attempt + 1}/3 failed ({e}); retrying in {wait}s", flush=True)
-            time.sleep(wait)
-    raise last_exc
+    # huggingface_hub on the Kaggle image predates multi_commits; batch the
+    # ops ourselves. Every batch carries only listed (new) files, so the repo
+    # history stays purely additive.
+    BATCH = 20
+    for i in range(0, len(rel_files), BATCH):
+        batch = rel_files[i:i + BATCH]
+        last_exc = None
+        for attempt in range(3):
+            try:
+                ops = [CommitOperationAdd(path_in_repo=rel, path_or_fileobj=os.path.join(local_dir, rel))
+                       for rel in batch]
+                api.create_commit(repo_id=repo, repo_type="dataset", operations=ops,
+                                  commit_message=message)
+                last_exc = None
+                break
+            except Exception as e:  # transient 429/5xx: back off and retry
+                last_exc = e
+                wait = (attempt + 1) * 60
+                print(f"commit attempt {attempt + 1}/3 failed ({e}); retrying in {wait}s", flush=True)
+                time.sleep(wait)
+        if last_exc is not None:
+            raise last_exc
 
 
 def _restore(repo, local_dir, token, dedup_repo=None):
