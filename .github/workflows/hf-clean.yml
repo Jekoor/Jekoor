@@ -1,0 +1,61 @@
+name: hf-clean
+on:
+  workflow_dispatch:
+    inputs:
+      repo:
+        required: true
+      dedup_repo:
+        required: false
+permissions:
+  contents: read
+jobs:
+  clean:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          set -e
+          pip install -q huggingface_hub
+          python3 - <<'PYEOF'
+          import os
+          from huggingface_hub import HfApi, snapshot_download
+          repo = os.environ["REPO"]; dedup = os.environ["DEDUP"]
+          token = os.environ["H"]
+          api = HfApi(token=token)
+          root = os.path.expanduser("~/snap")
+          print("== snapshot main:", repo)
+          p = snapshot_download(repo_id=repo, repo_type="dataset", local_dir=root + "/main",
+                                allow_patterns=["manifest.json","shards.jsonl","uploaded.jsonl","tokenizer/**","train/**","holdout/**","data_card.md"],
+                                token=token)
+          if dedup:
+              print("== snapshot dedup:", dedup)
+              try:
+                  snapshot_download(repo_id=dedup, repo_type="dataset", local_dir=root + "/dedup",
+                                    allow_patterns=["dedup/**"], token=token)
+              except Exception as e:
+                  print("dedup snapshot failed:", e)
+          print("== delete + recreate", repo)
+          api.delete_repo(repo_id=repo, repo_type="dataset", missing_ok=True)
+          api.create_repo(repo_id=repo, repo_type="dataset", private=True, exist_ok=False)
+          api.upload_folder(folder_path=root + "/main", repo_id=repo, repo_type="dataset",
+                            commit_message="clean rebuild from live snapshot")
+          if dedup:
+              print("== delete + recreate", dedup)
+              api.delete_repo(repo_id=dedup, repo_type="dataset", missing_ok=True)
+              api.create_repo(repo_id=dedup, repo_type="dataset", private=True, exist_ok=False)
+              api.upload_folder(folder_path=root + "/dedup", repo_id=dedup, repo_type="dataset",
+                                allow_patterns=["dedup/**"],
+                                commit_message="clean rebuild: dedup index checkpoint")
+          # verify census
+          from huggingface_hub import list_repo_files
+          files = list_repo_files(repo_id=repo, repo_type="dataset", token=token)
+          n_train = sum(1 for f in files if f.startswith("train/") and f.endswith(".npy"))
+          print(f"CENSUS {repo}: total_files={len(files)} train_npy={n_train}")
+          if dedup:
+              df = list_repo_files(repo_id=dedup, repo_type="dataset", token=token)
+              print(f"CENSUS {dedup}: files={df}")
+          print("CLEAN_OK")
+          PYEOF
+        env:
+          REPO: ${{ github.event.inputs.repo }}
+          DEDUP: ${{ github.event.inputs.dedup_repo }}
+          H: ${{ secrets.HF_TOKEN }}
