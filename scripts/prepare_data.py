@@ -56,6 +56,37 @@ def _upload(repo, local_dir, token, patterns, message):
     raise last_exc
 
 
+def _commit_additions(repo, local_dir, token, rel_files, message):
+    """Additive-only commit: upload exactly the listed files, nothing else.
+
+    upload_folder() on a big folder produces extra commits and (observed in
+    production) dead LFS revisions of unchanged files; HF storage bills every
+    revision forever. This helper never touches files that are not listed.
+    """
+    import time
+    from huggingface_hub import CommitOperationAdd, HfApi
+
+    if not rel_files:
+        return
+    api = HfApi(token=token)
+    api.create_repo(repo_id=repo, repo_type="dataset", exist_ok=True)
+    last_exc = None
+    for attempt in range(3):
+        try:
+            ops = [CommitOperationAdd(path_in_repo=rel, path_or_fileobj=os.path.join(local_dir, rel))
+                   for rel in rel_files]
+            api.create_commit(repo_id=repo, repo_type="dataset", operations=ops,
+                              commit_message=message,
+                              multi_commits=len(ops) > 25)
+            return
+        except Exception as e:  # transient 429/5xx: back off and retry
+            last_exc = e
+            wait = (attempt + 1) * 60
+            print(f"commit attempt {attempt + 1}/3 failed ({e}); retrying in {wait}s", flush=True)
+            time.sleep(wait)
+    raise last_exc
+
+
 def _restore(repo, local_dir, token, dedup_repo=None):
     from huggingface_hub import snapshot_download
 
@@ -67,7 +98,7 @@ def _restore(repo, local_dir, token, dedup_repo=None):
         repo_id=repo,
         repo_type="dataset",
         local_dir=local_dir,
-        allow_patterns=["manifest.json", "shards.jsonl", "tokenizer/**", "train/**", "holdout/**"],
+        allow_patterns=["manifest.json", "shards.jsonl", "uploaded.jsonl", "tokenizer/**", "train/**", "holdout/**"],
         token=token,
     )
     if dedup_repo:
@@ -297,6 +328,20 @@ def main():
         "fill_shortfall": bool(args.fill_shortfall),
         "chunk_tokens": int(args.chunk_tokens),
     }
+    uploaded_ledger = os.path.join(args.out_dir, "uploaded.jsonl")
+    uploaded: set[str] = set()
+    if os.path.exists(uploaded_ledger):
+        with open(uploaded_ledger, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    uploaded.add(json.loads(line)["path"])
+                except Exception:
+                    pass
+    elif bool(args.resume_data):
+        # No ledger but we restored shards from HF: everything packer holds was
+        # already uploaded; only files created this session need committing.
+        uploaded.update(packer.paths)
+
     def persist(message: str) -> None:
         manifest["tokens"] = packer.n_tokens
         manifest["target_met"] = packer.n_tokens >= args.target_tokens
@@ -306,16 +351,29 @@ def main():
         _write_json(manifest_path, manifest)
         if args.hf_repo and args.upload_every_source:
             try:
-                _upload(args.hf_repo, args.out_dir, token,
-                        ["tokenizer/**", "train/**", "holdout/**", "shards.jsonl", "manifest.json", "data_card.md"],
-                        message)
+                # Additive-only: commit new shards + the small rewritten files.
+                # NEVER re-upload unchanged shards (every LFS revision bills
+                # forever; re-uploads caused ~100GB dead storage in production).
+                new_shards = [p for p in packer.paths if p not in uploaded]
+                rels = []
+                for p in new_shards:
+                    rels.append(os.path.relpath(p, args.out_dir))
+                for name in ("shards.jsonl", "manifest.json", "data_card.md", "uploaded.jsonl"):
+                    p = os.path.join(args.out_dir, name)
+                    if os.path.exists(p):
+                        rels.append(name)
+                _commit_additions(args.hf_repo, args.out_dir, token, rels, message)
+                with open(uploaded_ledger, "a", encoding="utf-8") as f:
+                    for p in new_shards:
+                        f.write(json.dumps({"path": p}) + "\n")
+                uploaded.update(new_shards)
             except Exception as e:
-                print(f"periodic upload failed ({message}): {e}", flush=True)
+                print(f"periodic commit failed ({message}): {e}", flush=True)
         if args.dedup_hf_repo:
             try:
                 # Disposable checkpoint repo: absorbs index.pkl churn so the
                 # main repo never accumulates dead LFS revisions.
-                _upload(args.dedup_hf_repo, args.out_dir, token, ["dedup/**"], message)
+                _commit_additions(args.dedup_hf_repo, args.out_dir, token, ["dedup/index.pkl"], message)
             except Exception as e:
                 print(f"dedup checkpoint upload failed ({message}): {e}", flush=True)
 
