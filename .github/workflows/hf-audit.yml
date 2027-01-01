@@ -12,39 +12,32 @@ jobs:
     steps:
       - run: |
           set -e
-          R="${{ github.event.inputs.repo }}"
-          H="Authorization: Bearer ${{ secrets.HF_TOKEN }}"
-          BASE="https://huggingface.co/api/datasets/$R"
-          # page through commits
-          python3 - <<'EOF'
-          import json, os, urllib.request
-          base = os.environ["BASE"]; h = os.environ["H"]
-          def get(url):
+          python3 - <<'PYEOF'
+          import json, os, urllib.request, re
+          repo = os.environ["REPO"]; h = os.environ["H"]
+          base = f"https://huggingface.co/api/datasets/{repo}"
+          def get(url, raw=False):
               req = urllib.request.Request(url, headers={"Authorization": h})
-              return urllib.request.urlopen(req).read()
-          data = json.loads(get(base + "/commits/main?limit=100"))
+              d = urllib.request.urlopen(req).read()
+              return d if raw else json.loads(d)
+          data = get(base + "/commits/main?limit=100")
           commits = data if isinstance(data, list) else data.get("commits", [])
-          nxt = None if isinstance(data, list) else data.get("cursor")
-          while nxt and len(commits) < 5000:
-              data = json.loads(get(base + f"/commits/main?limit=100&cursor={nxt}"))
-              commits += data if isinstance(data, list) else data.get("commits", [])
-              nxt = None if isinstance(data, list) else data.get("cursor")
-          print(f"TOTAL_COMMITS={len(commits)}")
-          total_added = 0
-          for c in commits[:60]:
+          print(f"TOTAL_COMMITS_SHOWN={len(commits)}")
+          for c in commits[:12]:
               sha = c["id"]
               try:
-                  d = json.loads(get(f"{base}/commit/{sha}"))
-                  files = d.get("files", [])
-                  nb = sum(int(f.get("size", 0)) for f in files)
-                  n_new = sum(1 for f in files if f.get("action") == "addition")
-                  n_mod = sum(1 for f in files if f.get("action") == "modification")
-                  total_added += nb
-                  print(f"COMMIT {c['date']} sha={sha[:8]} files={len(files)} new={n_new} mod={n_mod} bytes={nb} msg={str(c.get('title',''))[:40]!r}")
+                  patch = get(f"https://huggingface.co/datasets/{repo}/commit/{sha}.patch", raw=True).decode(errors="replace")
+                  files = re.findall(r"^diff --git a/(\S+)", patch, re.M)
+                  sizes = re.findall(r"size (\d+)", patch)
+                  nbytes = sum(int(x) for x in sizes)
+                  kinds = {}
+                  for f in files:
+                      k = f.split("/")[0]
+                      kinds[k] = kinds.get(k, 0) + 1
+                  print(f"COMMIT {c['date']} sha={sha[:8]} files={len(files)} kinds={kinds} lfs_bytes={nbytes} msg={str(c.get('title',''))[:40]!r}")
               except Exception as e:
                   print(f"COMMIT {sha[:8]} ERR {e}")
-          print(f"SUM_TOP60_BYTES={total_added}")
-          EOF
+          PYEOF
         env:
-          BASE: ${{ format('https://huggingface.co/api/datasets/{0}', github.event.inputs.repo) }}
+          REPO: ${{ github.event.inputs.repo }}
           H: ${{ secrets.HF_TOKEN }}
