@@ -1,0 +1,44 @@
+name: hf-misc
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "public | audit-dedup"
+        required: true
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          set -e
+          pip install -q huggingface_hub
+          python3 - <<'PYEOF'
+          import os
+          from huggingface_hub import HfApi
+          api = HfApi(token=os.environ["H"])
+          task = os.environ["TASK"]
+          if task == "public":
+              for repo in ["Jekoor/jekoor-80m-data-2b", "Jekoor/jekoor-80m-dedup"]:
+                  api.update_repo_visibility(repo_id=repo, repo_type="dataset", private=False)
+                  print("PUBLIC", repo)
+          if task == "audit-dedup":
+              files = api.list_repo_files(repo_id="Jekoor/jekoor-80m-dedup", repo_type="dataset")
+              from collections import Counter
+              c = Counter(f.rsplit("/",1)[0] for f in files)
+              print("DIRS:", dict(c))
+              info = api.dataset_info("Jekoor/jekoor-80m-dedup", files_metadata=True)
+              sizes = [(s.rfilename, s.size) for s in info.siblings if s.size]
+              total = sum(sz for _, sz in sizes)
+              big = sorted(sizes, key=lambda x: -x[1])[:12]
+              print(f"LIVE_TOTAL={total}")
+              for n, sz in big: print(f"FILE {n} {sz}")
+              commits = api.list_repo_commits(repo_id="Jekoor/jekoor-80m-dedup", repo_type="dataset")
+              print("COMMITS_SHOWN=", len(commits))
+              for cmt in commits[:8]:
+                  print("CMT", cmt.commit_id[:8], cmt.created_at, repr(cmt.title)[:50])
+          PYEOF
+        env:
+          TASK: ${{ github.event.inputs.task }}
+          H: ${{ secrets.HF_TOKEN }}
