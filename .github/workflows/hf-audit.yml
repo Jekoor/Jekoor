@@ -1,0 +1,55 @@
+name: hf-audit
+on:
+  workflow_dispatch:
+    inputs:
+      repo:
+        required: true
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          set -e
+          R="${{ github.event.inputs.repo }}"
+          H="Authorization: Bearer ${{ secrets.HF_TOKEN }}"
+          BASE="https://huggingface.co/api/datasets/$R"
+          # page through commits
+          python3 - <<'EOF'
+          import json, os, urllib.request
+          base = os.environ["BASE"]; h = os.environ["H"]
+          def get(url):
+              req = urllib.request.Request(url, headers={"Authorization": h})
+              return urllib.request.urlopen(req).read()
+          url = base + "/commits/main?limit=100"
+          commits = []
+          while url and len(commits) < 2000:
+              data = json.loads(get(url))
+              commits += data.get("commits", [])
+              nxt = data.get("cursor")
+              url = base + f"/commits/main?limit=100&cursor={nxt}" if nxt else None
+          print(f"TOTAL_COMMITS={len(commits)}")
+          # diff sample: newest 25 + oldest 5
+          sample = commits[:25] + commits[-5:]
+          seen = set()
+          total_added = 0
+          for c in commits[:60]:
+              sha = c["id"]
+              if sha in seen: continue
+              seen.add(sha)
+              try:
+                  d = json.loads(get(f"{base}/commit/{sha}"))
+                  files = d.get("files", [])
+                  nb = sum(int(f.get("size", 0)) for f in files)
+                  n_new = sum(1 for f in files if f.get("action") == "addition")
+                  n_mod = sum(1 for f in files if f.get("action") == "modification")
+                  total_added += nb
+                  print(f"COMMIT {c['date']} sha={sha[:8]} files={len(files)} new={n_new} mod={n_mod} bytes={nb} msg={c.get('title','')[:40]!r}")
+              except Exception as e:
+                  print(f"COMMIT {sha[:8]} ERR {e}")
+          print(f"SUM_TOP60_BYTES={total_added}")
+          EOF
+        env:
+          BASE: ${{ format('https://huggingface.co/api/datasets/{0}', github.event.inputs.repo) }}
+          H: ${{ secrets.HF_TOKEN }}
