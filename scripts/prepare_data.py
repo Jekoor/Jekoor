@@ -465,6 +465,7 @@ def main():
         packer.set_source(name)
         iterator = source_iterators[name](per_source_limit)
         added_total = 0
+        since_commit = 0
         docs_total = 0
         texts_total = 0
         try:
@@ -488,11 +489,17 @@ def main():
                 before_tokens = packer.n_tokens
                 packer.add(text)
                 added_total += packer.n_tokens - before_tokens
-                if added_total >= args.chunk_tokens or added_total >= need:
+                since_commit += packer.n_tokens - before_tokens
+                # Commit at most once per chunk_tokens: without this gate the
+                # boundary condition stays true for every following document,
+                # spamming HF with hundreds of full commits (observed 316
+                # commits / ~54GB of dedup index revisions).
+                if since_commit >= args.chunk_tokens or added_total >= need:
                     packer.flush()
                     _record_source(name, added_total, docs_total, texts_total)
                     dedup.save(dedup_path)
                     persist(f"{name}: chunk {added_total} tokens (need {need})")
+                    since_commit = 0
                     if added_total >= need:
                         return added_total, False
         except Exception as e:
