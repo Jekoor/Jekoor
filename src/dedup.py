@@ -1,5 +1,6 @@
 import hashlib
 import os
+import gzip
 import pickle
 from datasketch import MinHash, MinHashLSH
 
@@ -62,7 +63,9 @@ class DedupIndex:
         path = os.fspath(path)
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         tmp = path + ".tmp"
-        with open(tmp, "wb") as f:
+        # gzip halves-to-thirds the MinHash payload: the index is re-committed
+        # every chunk, so uncompressed bytes directly multiply HF storage.
+        with gzip.open(tmp, "wb", compresslevel=1) as f:
             pickle.dump({
                 "threshold": self.threshold,
                 "num_perm": self.num_perm,
@@ -75,6 +78,9 @@ class DedupIndex:
     @classmethod
     def load(cls, path: str) -> "DedupIndex":
         with open(path, "rb") as f:
+            magic = f.read(2)
+        opener = gzip.open if magic == b"\x1f\x8b" else open
+        with opener(path, "rb") as f:
             data = pickle.load(f)
         obj = cls(threshold=data["threshold"], num_perm=data["num_perm"], ngram=data["ngram"])
         obj.exact = set(data["exact"])
