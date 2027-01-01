@@ -56,16 +56,31 @@ def _upload(repo, local_dir, token, patterns, message):
     raise last_exc
 
 
-def _restore(repo, local_dir, token):
+def _restore(repo, local_dir, token, dedup_repo=None):
     from huggingface_hub import snapshot_download
 
+    # dedup/index.pkl is rewritten every chunk and HF keeps every LFS revision,
+    # so a single repo accumulates tens of GB of dead history (observed ~100GB).
+    # The index therefore lives in a disposable checkpoint repo; the main data
+    # repo stays lean (additive shards + small text files only).
     snapshot_download(
         repo_id=repo,
         repo_type="dataset",
         local_dir=local_dir,
-        allow_patterns=["manifest.json", "shards.jsonl", "dedup/**", "tokenizer/**", "train/**", "holdout/**"],
+        allow_patterns=["manifest.json", "shards.jsonl", "tokenizer/**", "train/**", "holdout/**"],
         token=token,
     )
+    if dedup_repo:
+        try:
+            snapshot_download(
+                repo_id=dedup_repo,
+                repo_type="dataset",
+                local_dir=local_dir,
+                allow_patterns=["dedup/**"],
+                token=token,
+            )
+        except Exception as e:
+            print(f"dedup checkpoint restore failed ({dedup_repo}): {e}", flush=True)
 
 
 def _write_json(path, obj):
@@ -142,6 +157,7 @@ def main():
     ap.add_argument("--skip-tokenizer", action="store_true")
     ap.add_argument("--retrain-tokenizer", action="store_true")
     ap.add_argument("--dedup-index", default=None)
+    ap.add_argument("--dedup-hf-repo", default=None)
     ap.add_argument("--dedup-threshold", type=float, default=0.75)
     ap.add_argument("--dedup-num-perm", type=int, default=128)
     ap.add_argument("--dedup-ngram", type=int, default=5)
@@ -177,7 +193,7 @@ def main():
             exists = False
         if exists:
             print("restoring dataset manifest/shards/tokenizer/dedup from", args.hf_repo, flush=True)
-            _restore(args.hf_repo, args.out_dir, token)
+            _restore(args.hf_repo, args.out_dir, token, dedup_repo=args.dedup_hf_repo)
             if not local_manifest_exists and os.path.exists(manifest_path):
                 # Fresh Kaggle workspace: local manifest was empty/absent, but
                 # HF restored the authoritative manifest.
@@ -238,6 +254,11 @@ def main():
         export_fast_tokenizer(tokenizer_path, args.tokenizer_dir)
     print("tokenizer ready at", args.tokenizer_dir, flush=True)
 
+    # dedup/** intentionally excluded from periodic main-repo uploads: index.pkl
+    # is rewritten every chunk and HF keeps every LFS revision, which previously
+    # bloated a repo to ~100GB of dead history. Periodic chunks carry no dedup;
+    # the index goes to --dedup-hf-repo (disposable checkpoint) and lands on the
+    # main repo only once, in the final upload.
     upload_patterns = ["tokenizer/**", "train/**", "holdout/**", "shards.jsonl", "manifest.json", "dedup/**", "data_card.md"]
     if args.hf_repo:
         try:
@@ -286,10 +307,17 @@ def main():
         if args.hf_repo and args.upload_every_source:
             try:
                 _upload(args.hf_repo, args.out_dir, token,
-                        ["tokenizer/**", "train/**", "holdout/**", "shards.jsonl", "manifest.json", "dedup/**", "data_card.md"],
+                        ["tokenizer/**", "train/**", "holdout/**", "shards.jsonl", "manifest.json", "data_card.md"],
                         message)
             except Exception as e:
                 print(f"periodic upload failed ({message}): {e}", flush=True)
+        if args.dedup_hf_repo:
+            try:
+                # Disposable checkpoint repo: absorbs index.pkl churn so the
+                # main repo never accumulates dead LFS revisions.
+                _upload(args.dedup_hf_repo, args.out_dir, token, ["dedup/**"], message)
+            except Exception as e:
+                print(f"dedup checkpoint upload failed ({message}): {e}", flush=True)
 
     counts = Counter()
     docs_seen = 0
@@ -536,6 +564,8 @@ def main():
         print("uploading final dataset shards/manifest/tokenizer/dedup to", args.hf_repo, flush=True)
         try:
             _upload(args.hf_repo, args.out_dir, token, upload_patterns, "final dataset + manifest + tokenizer + dedup + data card")
+            if args.dedup_hf_repo:
+                _upload(args.dedup_hf_repo, args.out_dir, token, ["dedup/**"], "final dedup index")
         except Exception as e:
             raise RuntimeError(f"final dataset upload to {args.hf_repo} failed: {e}") from e
 

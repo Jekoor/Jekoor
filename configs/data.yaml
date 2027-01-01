@@ -19,6 +19,7 @@ data:
   tokenizer_sample_docs: 2000
   holdout_tokens: 20000000
   upload_every_source: true
+  dedup_hf_repo: Jekoor/jekoor-80m-dedup
   dedup:
     enabled: true
     threshold: 0.75
