@@ -28,8 +28,28 @@ jobs:
           curl -s -H "$H" "https://huggingface.co/api/datasets/$R/commits/main?limit=15" | python3 -c 'import json,sys; d=json.load(sys.stdin); [print(c["date"], c["title"][:90]) for c in d]' || true
           echo "== tree root"
           curl -s -H "$H" "https://huggingface.co/api/datasets/$R/tree/main" | python3 -c 'import json,sys; d=json.load(sys.stdin); [print(f["path"], f.get("size",""), f.get("lfs",{}).get("size") if isinstance(f.get("lfs"),dict) else "") for f in d]' || true
-          echo "== tree train (first 40)"
-          curl -s -H "$H" "https://huggingface.co/api/datasets/$R/tree/main/train" | python3 -c 'import json,sys; d=json.load(sys.stdin); d=d[:40]; [print(f["path"], (f.get("lfs") or {}).get("size") or f.get("size")) for f in d]' || true
+          echo "== tree dedup"
+          curl -s -H "$H" "https://huggingface.co/api/datasets/$R/tree/main/dedup" | python3 -c 'import json,sys; d=json.load(sys.stdin); [print(f["path"], (f.get("lfs") or {}).get("size") or f.get("size")) for f in d]' || true
+          echo "== train shards (all pages)"
+          HF_TOKEN="$HF_TOKEN" python3 - <<'PY'
+          import json, os, re, urllib.request
+          base = "https://huggingface.co/api/datasets/Jekoor/jekoor-80m-data-2b/tree/main/train?limit=1000"
+          url = base
+          n = 0
+          tot = 0
+          while url:
+              req = urllib.request.Request(url, headers={"Authorization": "Bearer " + os.environ["HF_TOKEN"]})
+              resp = urllib.request.urlopen(req)
+              d = json.loads(resp.read().decode())
+              for f in d:
+                  if f["path"].endswith(".npy"):
+                      n += 1
+                      tot += (f.get("lfs") or {}).get("size") or f.get("size", 0)
+              link = resp.headers.get("Link", "")
+              m = re.search(r'<([^>]+)>; rel="next"', link)
+              url = m.group(1) if m else None
+          print(f"npy_shards={n} total_bytes={tot} est_tokens={tot//2}")
+          PY
           echo "== manifest"
           curl -s -H "$H" "https://huggingface.co/datasets/$R/raw/main/manifest.json" | head -c 2500 || true
           echo
