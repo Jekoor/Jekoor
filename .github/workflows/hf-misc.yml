@@ -20,7 +20,7 @@ jobs:
           api = HfApi(token=os.environ["H"])
           task = os.environ["TASK"]
           if task == "public":
-              import urllib.request
+              import urllib.request, json
               for repo in ["Jekoor/jekoor-80m-data-2b", "Jekoor/jekoor-80m-dedup"]:
                   url = f"https://huggingface.co/api/datasets/{repo}/settings"
                   req = urllib.request.Request(url, data=json.dumps({"private": False, "gated": False}).encode(),
