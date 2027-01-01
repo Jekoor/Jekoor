@@ -1,0 +1,26 @@
+name: diag-kaggle
+on:
+  workflow_dispatch: {}
+  pull_request: {}
+permissions:
+  contents: read
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -q kaggle
+      - name: Diag
+        run: |
+          echo "KAGGLE_USERNAME=$KAGGLE_USERNAME"
+          kaggle kernels list --mine --sort-by dateRun | head -20
+          echo === status jekoor-data
+          kaggle kernels status -k "$KAGGLE_USERNAME/jekoor-data" || true
+          echo === status jekoor-smoke
+          kaggle kernels status -k "aryaseptiananggara/jekoor-smoke" || true
