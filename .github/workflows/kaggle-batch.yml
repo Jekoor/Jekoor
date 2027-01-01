@@ -100,6 +100,7 @@ jobs:
           d = json.load(open(p))
           d["id"] = f"{os.environ['OWNER']}/{os.environ['KERNEL_NAME']}"
           d["title"] = os.environ["KERNEL_NAME"]
+          d["title"] = os.environ["KERNEL_NAME"]
           json.dump(d, open(p, "w"), indent=2)
           print("kernel:", d["id"])
           PY
