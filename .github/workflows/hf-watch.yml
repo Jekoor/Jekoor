@@ -1,0 +1,35 @@
+name: hf-watch
+"on":
+  workflow_dispatch:
+    inputs:
+      repo:
+        description: "HF dataset repo id"
+        required: false
+        default: "Jekoor/jekoor-80m-data-2b"
+permissions:
+  contents: read
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Watch HF repo (commits + files)
+        run: |
+          R="${{ inputs.repo }}"
+          H="Authorization: Bearer $HF_TOKEN"
+          echo "== whoami"
+          curl -s -H "$H" https://huggingface.co/api/whoami-v2 | head -c 200; echo
+          echo "== last commits ($R)"
+          curl -s -H "$H" "https://huggingface.co/api/datasets/$R/commits/main?limit=15" | python3 -c 'import json,sys; d=json.load(sys.stdin); [print(c["date"], c["title"][:90]) for c in d]' || true
+          echo "== tree root"
+          curl -s -H "$H" "https://huggingface.co/api/datasets/$R/tree/main" | python3 -c 'import json,sys; d=json.load(sys.stdin); [print(f["path"], f.get("size",""), f.get("lfs",{}).get("size") if isinstance(f.get("lfs"),dict) else "") for f in d]' || true
+          echo "== tree train (first 40)"
+          curl -s -H "$H" "https://huggingface.co/api/datasets/$R/tree/main/train" | python3 -c 'import json,sys; d=json.load(sys.stdin); d=d[:40]; [print(f["path"], (f.get("lfs") or {}).get("size") or f.get("size")) for f in d]' || true
+          echo "== manifest"
+          curl -s -H "$H" "https://huggingface.co/datasets/$R/raw/main/manifest.json" | head -c 2500 || true
+          echo
