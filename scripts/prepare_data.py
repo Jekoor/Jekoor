@@ -37,12 +37,23 @@ def _hf_token(args):
 
 
 def _upload(repo, local_dir, token, patterns, message):
+    import time
     from huggingface_hub import HfApi
 
     api = HfApi(token=token)
-    api.create_repo(repo_id=repo, repo_type="dataset", exist_ok=True)
-    api.upload_folder(folder_path=local_dir, repo_id=repo, repo_type="dataset",
-                     commit_message=message, allow_patterns=patterns)
+    last_exc = None
+    for attempt in range(3):
+        try:
+            api.create_repo(repo_id=repo, repo_type="dataset", exist_ok=True)
+            api.upload_folder(folder_path=local_dir, repo_id=repo, repo_type="dataset",
+                             commit_message=message, allow_patterns=patterns)
+            return
+        except Exception as e:  # transient 429/5xx: back off and retry
+            last_exc = e
+            wait = (attempt + 1) * 60
+            print(f"upload attempt {attempt + 1}/3 failed ({e}); retrying in {wait}s", flush=True)
+            time.sleep(wait)
+    raise last_exc
 
 
 def _restore(repo, local_dir, token):
