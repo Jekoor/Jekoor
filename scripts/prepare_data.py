@@ -74,23 +74,47 @@ def _commit_additions(repo, local_dir, token, rel_files, message):
     # ops ourselves. Every batch carries only listed (new) files, so the repo
     # history stays purely additive.
     BATCH = 20
+    import threading
+
+    def _bounded_commit(ops, timeout_s=900):
+        """create_commit has no effective transport timeout; a dead connection
+        hangs the whole pipeline (observed: chunk 12 stuck >1h with the local
+        buffer full). Run it in a daemon thread and enforce a deadline."""
+        outcome = {}
+
+        def run():
+            try:
+                api.create_commit(repo_id=repo, repo_type="dataset", operations=ops,
+                                  commit_message=message)
+            except Exception as e:  # noqa: BLE001 - re-raised below
+                outcome["err"] = e
+
+        t = threading.Thread(target=run, daemon=True)
+        t.start()
+        t.join(timeout_s)
+        if t.is_alive():
+            raise TimeoutError(f"create_commit exceeded {timeout_s}s; connection abandoned")
+        if "err" in outcome:
+            raise outcome["err"]
+
     for i in range(0, len(rel_files), BATCH):
         batch = rel_files[i:i + BATCH]
         last_exc = None
-        for attempt in range(3):
+        for attempt in range(4):
             try:
                 ops = [CommitOperationAdd(path_in_repo=rel, path_or_fileobj=os.path.join(local_dir, rel))
                        for rel in batch]
-                api.create_commit(repo_id=repo, repo_type="dataset", operations=ops,
-                                  commit_message=message)
+                _bounded_commit(ops)
                 last_exc = None
                 break
-            except Exception as e:  # transient 429/5xx: back off and retry
+            except Exception as e:  # transient 429/5xx/timeout: back off and retry
                 last_exc = e
-                wait = (attempt + 1) * 60
-                print(f"commit attempt {attempt + 1}/3 failed ({e}); retrying in {wait}s", flush=True)
+                wait = (attempt + 1) * 90
+                print(f"commit attempt {attempt + 1}/4 failed ({e}); retrying in {wait}s", flush=True)
                 time.sleep(wait)
         if last_exc is not None:
+            # Cool down so a hard rate limit is not hammered per document.
+            time.sleep(300)
             raise last_exc
 
 
