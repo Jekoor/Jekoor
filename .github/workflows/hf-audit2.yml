@@ -1,0 +1,42 @@
+name: hf-audit2
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "data-tail | dedup-tail | ledger"
+        required: true
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          set -e
+          pip install -q huggingface_hub
+          python3 - <<'PYEOF'
+          import os
+          from huggingface_hub import HfApi
+          api = HfApi(token=os.environ["H"])
+          task = os.environ["TASK"]
+          repo = "Jekoor/jekoor-80m-data-2b" if task in ("data-tail","ledger") else "Jekoor/jekoor-80m-dedup"
+          commits = api.list_repo_commits(repo_id=repo, repo_type="dataset")
+          lst = list(commits)
+          print(f"REPO={repo} COMMITS={len(lst)}")
+          for c in lst[:6]:
+              print("CMT", c.created_at.isoformat(), c.commit_id[:8], repr(c.title)[:60])
+          if task == "dedup-tail":
+              info = api.dataset_info(repo, files_metadata=True)
+              for s in info.siblings:
+                  if s.size: print("FILE", s.rfilename, s.size)
+          if task == "ledger":
+              import urllib.request
+              req = urllib.request.Request(f"https://huggingface.co/datasets/{repo}/resolve/main/uploaded.jsonl", headers={"Authorization": os.environ["H"]})
+              body = urllib.request.urlopen(req).read().decode()
+              lines = body.strip().splitlines()
+              print(f"LEDGER_LINES={len(lines)}")
+              print("LEDGER_TAIL=", lines[-2:] if lines else [])
+          PYEOF
+        env:
+          TASK: ${{ github.event.inputs.task }}
+          H: ${{ secrets.HF_TOKEN }}
