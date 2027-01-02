@@ -7,7 +7,7 @@ from tokenizers import Tokenizer
 from typing import Iterable
 
 class TokenPacker:
-    def __init__(self, tokenizer_path: str, seq_len: int, out_dir: str, dtype=np.uint16, manifest_path: str = None, resume: bool = False):
+    def __init__(self, tokenizer_path: str, seq_len: int, out_dir: str, dtype=np.uint16, manifest_path: str = None, resume: bool = False, flush_every_tokens: int = None):
         self.tok = Tokenizer.from_file(tokenizer_path)
         self.seq_len = seq_len
         self.out_dir = out_dir
@@ -20,6 +20,12 @@ class TokenPacker:
         self.paths = []
         self.manifest_path = manifest_path
         self.current_source = None
+        # Auto-flush granularity. Small shards mean thousands of tiny files,
+        # and per-file HTTP overhead makes HF upload/restore crawl (observed:
+        # restore of 2.4k shards hung a Kaggle session for >1h). Default
+        # ~10M tokens/shard (~20MB) keeps transfers chunky; buffered tail
+        # still flushes on source change / boundary / finish.
+        self.flush_every_tokens = flush_every_tokens if flush_every_tokens is not None else 10_000_000
         if resume and manifest_path and os.path.exists(manifest_path):
             last = None
             total = 0
@@ -87,7 +93,7 @@ class TokenPacker:
             n += 1
         self.buf.extend(ids)
         self.n_tokens += n
-        if len(self.buf) >= self.seq_len * 200:
+        if len(self.buf) >= self.flush_every_tokens:
             self._flush()
         return n
 

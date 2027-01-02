@@ -131,6 +131,7 @@ def _restore(repo, local_dir, token, dedup_repo=None):
         local_dir=local_dir,
         allow_patterns=["manifest.json", "shards.jsonl", "uploaded.jsonl", "tokenizer/**", "train/**", "holdout/**"],
         token=token,
+        max_workers=16,
     )
     if dedup_repo:
         try:
@@ -140,6 +141,7 @@ def _restore(repo, local_dir, token, dedup_repo=None):
                 local_dir=local_dir,
                 allow_patterns=["dedup/**"],
                 token=token,
+                max_workers=8,
             )
         except Exception as e:
             print(f"dedup checkpoint restore failed ({dedup_repo}): {e}", flush=True)
