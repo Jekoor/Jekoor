@@ -557,6 +557,8 @@ def main():
                 continue
             added, exhausted = consume_source(name, min(need, args.target_tokens - packer.n_tokens))
             print(f"{name}: added={added} exhausted={exhausted} total={packer.n_tokens}", flush=True)
+            import gc
+            gc.collect()
             progressed = True
             pending[name] = 0
             if exhausted and added < need:

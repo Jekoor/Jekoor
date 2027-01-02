@@ -75,21 +75,51 @@ def iter_hplt(limit: int | None = None, max_shards: int = 20) -> Iterator[str]:
     yielded = 0
     for url in urls:
         try:
-            r = requests.get(url, timeout=120)
-            r.raise_for_status()
-            dctx = zstd.ZstdDecompressor()
-            with dctx.stream_reader(io.BytesIO(r.content)) as reader:
-                for raw in reader:
-                    try:
-                        obj = json.loads(raw)
-                        t = _text_from_obj(obj)
-                        if t:
-                            yield t
-                            yielded += 1
-                    except Exception:
-                        continue
-                    if limit and yielded >= limit:
-                        return
+            # Stream the shard: whole HPLT WDS blobs are 0.5-2GB compressed and
+            # requests.get() without stream=True materializes them in RAM ->
+            # SIGKILL/OOM (observed at t+12384s on the next source after
+            # common_corpus). Decompress incrementally, never hold the blob.
+            dobj = zstd.ZstdDecompressor().decompressobj()
+            buf = bytearray()
+            done = False
+            with requests.get(url, timeout=120, stream=True) as r:
+                r.raise_for_status()
+                for chunk in r.iter_content(chunk_size=1 << 20):
+                    out = dobj.decompress(chunk)
+                    if out:
+                        buf += out
+                    while True:
+                        nl = buf.find(b"\n")
+                        if nl < 0:
+                            break
+                        raw = bytes(buf[:nl])
+                        del buf[:nl + 1]
+                        try:
+                            obj = json.loads(raw)
+                            t = _text_from_obj(obj)
+                            if t:
+                                yield t
+                                yielded += 1
+                        except Exception:
+                            continue
+                        if limit and yielded >= limit:
+                            done = True
+                            break
+                    if done:
+                        break
+                if not done:
+                    tail = dobj.flush()
+                    if tail:
+                        buf += tail
+                    if buf:
+                        try:
+                            obj = json.loads(bytes(buf))
+                            t = _text_from_obj(obj)
+                            if t:
+                                yield t
+                                yielded += 1
+                        except Exception:
+                            pass
         except Exception as e:
             print("HPLT shard failed:", url, e)
         if limit and yielded >= limit:
